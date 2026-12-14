@@ -86,18 +86,6 @@ Composer commands:
 
 Close Codex, copy `resources\app.asar.zodex-orig` back over `resources\app.asar`.
 
-## Publish this repo
-
-```powershell
-cd Zodex
-git init
-git add .
-git commit -m "Zodex"
-gh repo create Zodex --public --source . --push
-```
-
-Attach a release zip with `patch.mjs`, `assets/` and `README.md`. `node_modules/` stays ignored.
-
 ## Disclaimer
 
 Unofficial patch. Not affiliated with OpenAI, Codex, or any API provider. It edits a local installation on your own machine, redistributes no vendor code, and stores no credentials in the repository. Use at your own risk and comply with the terms of the services you connect.
