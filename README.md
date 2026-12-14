@@ -1,0 +1,93 @@
+# Zodex
+
+Patcher for the **Codex desktop app** that replaces the login wall and OpenAI-only catalog with your own OpenAI-compatible endpoint — no login, any name, any plan, any model, any key.
+
+![Zodex demo](docs/demo.gif)
+
+## Features
+
+- **No login** — the account block renders whatever name and plan you type.
+- **Any endpoint** — base URL + API key + user agent, live in Settings.
+- **Any model list** — type the model IDs, they become the composer picker.
+- **Native UI** — a *Zodex* page pinned at the bottom of Settings; no extra window, no branding outside it.
+- **Discord Rich Presence** — app name, icon and `Using: <model>` line, toggled from inside the app.
+- **Slash commands** — `/rpc on`, `/rpc off`, `/rpc id …` typed straight into the composer.
+- **Zero secrets in git** — the repo ships no keys and no vendor binaries; it patches your own install.
+
+## Install
+
+Requirements: Codex desktop installed, Node.js 18+.
+
+```powershell
+git clone https://github.com/<you>/Zodex.git
+cd Zodex
+npm install --no-save @electron/asar
+node patch.mjs "C:\Path\To\Codex"
+```
+
+The patcher backs up `resources\app.asar` to `app.asar.zodex-orig`, injects the bridge and UI, then repacks. Restart Codex, open **Settings → Zodex**.
+
+## Configure
+
+| Field | What it does |
+| --- | --- |
+| Base URL | API root, e.g. `https://your-endpoint.example/v1` |
+| API key | sent as a bearer token, stored locally only |
+| Account | name under Settings in the sidebar |
+| Plan | any label: `free`, `plus`, `pro`, `business`, `enterprise`, … |
+| Default model | model ID used for new chats |
+| Models in picker | comma-separated IDs shown in the composer |
+| User-Agent | header your endpoint expects |
+| Discord | status, application ID, details, state |
+
+Settings live in `~/.codex/zylo-settings.json`; the provider block is written to `~/.codex/config.toml` and every other section in that file is preserved.
+
+## Discord Rich Presence
+
+1. [discord.com/developers/applications](https://discord.com/developers/applications) → **New Application** → name it `Zodex`.
+2. Copy the **Application ID** from General Information.
+3. Rich Presence → **Art Assets** → upload `assets/logo.png`, name the asset `zodex`, **Save Changes**.
+4. In Codex: **Settings → Zodex → Discord** → Status `On`, paste the ID, **Save**.
+
+Composer commands:
+
+```text
+/rpc on
+/rpc off
+/rpc id <application id>
+/rpc model <model id>
+/rpc details <text>
+/rpc status
+```
+
+`/rpc` lines are handled locally — nothing is sent to the API, and the input clears with a toast showing the result.
+
+## Troubleshooting
+
+| Symptom | Cause |
+| --- | --- |
+| `401 USER_INACTIVE` | the key's account is disabled at the provider — not a client issue |
+| `404` on a model ID | that model is not in the provider's catalog |
+| Empty thinking block | the endpoint does not stream `reasoning_summary` events; Codex can only render what the API returns |
+| `upstream_error` | provider-side failure; try once more with a different model |
+| Discord icon missing | asset name must match the configured `discordLargeImage` (default `zodex`) |
+
+## Uninstall
+
+Close Codex, copy `resources\app.asar.zodex-orig` back over `resources\app.asar`.
+
+## Publish this repo
+
+```powershell
+cd Zodex
+git init
+git add .
+git commit -m "Zodex"
+gh repo create Zodex --public --source . --push
+```
+
+Attach a release zip with `patch.mjs`, `assets/` and `README.md`. `node_modules/` stays ignored.
+
+## Disclaimer
+
+Unofficial patch. Not affiliated with OpenAI, Codex, or any API provider. It edits a local installation on your own machine, redistributes no vendor code, and stores no credentials in the repository. Use at your own risk and comply with the terms of the services you connect.
