@@ -1,6 +1,10 @@
-# Zodex
+<p align="center">
+  <img src="assets/logo.png" alt="Zodex logo" width="150">
+</p>
 
-Patcher for the **Codex desktop app** that replaces the login wall and OpenAI-only catalog with your own OpenAI-compatible endpoint — no login, any name, any plan, any model, any key.
+<h1 align="center">Zodex</h1>
+
+<p align="center">Patcher for the <b>Codex desktop app</b> that replaces the login wall and OpenAI-only catalog with your own OpenAI-compatible endpoint.</p>
 
 ![Zodex demo](docs/demo.gif)
 
@@ -26,6 +30,12 @@ node patch.mjs "C:\Path\To\Codex"
 ```
 
 The patcher backs up `resources\app.asar` to `app.asar.zodex-orig`, injects the bridge and UI, then repacks. Restart Codex, open **Settings → Zodex**.
+
+## Get an API key
+
+Zodex works with any OpenAI-compatible endpoint. The provider behind the demo is **[xingchiapi.com](https://xingchiapi.com)** — grab a free API key there, it serves GPT models and gives **about $300 of usage per day for free**.
+
+> ⚠️ xingchiapi is a third-party service, not affiliated with OpenAI. Do not send sensitive or personal data through it.
 
 ## Configure
 
