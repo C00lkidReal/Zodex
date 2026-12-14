@@ -86,6 +86,28 @@ Composer commands:
 
 Close Codex, copy `resources\app.asar.zodex-orig` back over `resources\app.asar`.
 
+## Build from source
+
+Everything Zodex consists of lives in this repo:
+
+| Path | Role |
+| --- | --- |
+| `patch.mjs` | Node patcher (asar extract → inject → repack) |
+| `assets/zodex-settings.js` | Settings panel, account chip, `/rpc` commands, fade-in |
+| `assets/zodex-server.js` | Main-process bridge: config, profile, Discord RPC |
+| `assets/model-filter.js` | Composer model picker override |
+| `assets/logo.png` | Logo / Discord asset |
+| `installer/zodex_gui.py` | Installer GUI (source of `Zodex.exe`) |
+| `installer/build.ps1` | Builds `dist\Zodex.exe` with PyInstaller |
+| `installer/requirements.txt` | Build dependencies |
+
+```powershell
+cd installer
+.\build.ps1
+```
+
+Codex's own UI is proprietary and is **not** included — the patcher applies this source to the copy of Codex already on your machine.
+
 ## Disclaimer
 
 Unofficial patch. Not affiliated with OpenAI, Codex, or any API provider. It edits a local installation on your own machine, redistributes no vendor code, and stores no credentials in the repository. Use at your own risk and comply with the terms of the services you connect.
