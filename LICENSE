@@ -4,7 +4,7 @@ Copyright (c) 2026 Zodex contributors
 
 Scope note: This license applies only to original Zodex code and assets in
 this repository (for example the settings UI, local bridge, model filter,
-patcher, installer, and integration scripts). It does not apply to Codex
+installer, and integration scripts). It does not apply to Codex
 desktop, OpenAI software, or any third-party components bundled with the
 ready-to-run application archive, which remain under the licenses and terms
 of their respective owners. The Project is provided for personal, educational

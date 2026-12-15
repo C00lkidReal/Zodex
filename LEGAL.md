@@ -9,7 +9,7 @@
 
 Zodex is an independent, unofficial customization project. It is **not affiliated with, associated with, authorized by, endorsed by, sponsored by, or approved by** OpenAI, XINGCHIAPI, Discord, or any other provider or rights holder.
 
-"Zylo API" is solely the name of Zodex's local settings tab/panel. It is **not** a separate API service, company, product, brand, or provider, and Zodex does not supply, proxy, resell, or operate any API service under that name. All API requests go directly from your installation to the third-party OpenAI-compatible endpoint (Base URL) and account you configure.
+"Zylo API" is solely the name of a tab inside the app's Settings screen. It is **not** the name of the Settings page itself, and is **not** a separate API service, company, product, brand, or provider; Zodex does not supply, proxy, resell, or operate any API service under that name. All API requests go directly from your installation to the third-party OpenAI-compatible endpoint (Base URL) and account you configure.
 
 "OpenAI", "Codex", "ChatGPT", "Discord", "XINGCHIAPI", and all other product names, logos, and trademarks are the property of their respective owners and are used in this Project only for identification and descriptive purposes. References to third-party services do not imply endorsement, partnership, or sponsorship.
 
@@ -19,8 +19,8 @@ Zodex is provided solely for **personal, educational, and research purposes** to
 
 - The full application archive is a convenience build of Codex desktop with the Zodex integration applied for users who already have a licensed Codex desktop copy.
 - Codex desktop, its UI, runtime, native binaries, and other bundled third-party components remain the property of their respective rights holders and are governed by their own licenses and terms of service. Zodex does not grant you any license, ownership, or other rights in Codex desktop or any third-party component.
-- The MIT License in [`LICENSE`](LICENSE) applies **only** to original Zodex code and assets authored in this repository (for example the settings UI, local bridge, patcher, installer, and integration code). It does not cover Codex desktop or any third-party component.
-- If you do not own a valid licensed copy of Codex desktop, if you do not agree to the applicable terms of service, or if redistribution of the full app archive is not permitted for you, do not download or use the full application archive and delete it if you already have it. The optional patcher and integration source are intended to be applied only to your own licensed installation.
+- The MIT License in [`LICENSE`](LICENSE) applies **only** to original Zodex code and assets authored in this repository (for example the settings UI, local bridge, installer, and integration code). It does not cover Codex desktop or any third-party component.
+- If you do not own a valid licensed copy of Codex desktop, if you do not agree to the applicable terms of service, or if redistribution of the full app archive is not permitted for you, do not download or use the full application archive and delete it if you already have it. The integration source is provided for transparency and personal, educational, and research use only.
 
 ## 3. No legal advice; no guarantee of immunity
 
@@ -28,7 +28,7 @@ The disclaimers, notices, and limitations in this document are intended to reduc
 
 ## 4. API providers, keys, costs and third-party services
 
-Zodex supports any OpenAI-compatible endpoint. XINGCHIAPI is only the default example endpoint because it offers generous GPT usage; the Project is universal and can be configured with other providers by changing Base URL, API key and User-Agent. "Zylo API" is merely the label of the settings tab where those values are entered; it is not a provider or a service offered by this Project.
+Zodex supports any OpenAI-compatible endpoint. XINGCHIAPI is only the default example endpoint because it offers generous GPT usage; the Project is universal and can be configured with other providers by changing Base URL, API key and User-Agent. "Zylo API" is merely the label of the tab inside Settings where those values are entered; it is not the name of the Settings page, and not a provider or a service offered by this Project.
 
 - You are solely responsible for choosing a provider, obtaining and protecting your API keys, all usage and charges, and compliance with that provider's terms, policies, and applicable law.
 - The Project does not grant you any rights to XINGCHIAPI or any other provider's services, models, or credentials.
@@ -54,7 +54,7 @@ Zodex includes local UI customization features such as displaying a custom accou
 
 ## 7. No warranty
 
-THE PROJECT AND ALL MATERIALS, INCLUDING THE FULL APP ARCHIVE, SOURCE CODE, PATCHER, INSTALLER, AND BUNDLED PROMPT FILES, ARE PROVIDED **"AS IS"** AND **"AS AVAILABLE"**, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE, NON-INFRINGEMENT, ACCURACY, QUIET ENJOYMENT, OR UNINTERRUPTED OR ERROR-FREE OPERATION. YOU USE THE PROJECT ENTIRELY AT YOUR OWN RISK.
+THE PROJECT AND ALL MATERIALS, INCLUDING THE FULL APP ARCHIVE, SOURCE CODE, SETUP WIZARD, AND BUNDLED PROMPT FILES, ARE PROVIDED **"AS IS"** AND **"AS AVAILABLE"**, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE, NON-INFRINGEMENT, ACCURACY, QUIET ENJOYMENT, OR UNINTERRUPTED OR ERROR-FREE OPERATION. YOU USE THE PROJECT ENTIRELY AT YOUR OWN RISK.
 
 ## 8. Limitation of liability
 

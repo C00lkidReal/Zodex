@@ -1,11 +1,24 @@
-/* === Zylo patch: local settings/config server === */
+/* === Zodex: local settings/config server + isolated home === */
 ;(function () {
   try {
     var http = require('http');
     var fs = require('fs');
     var os = require('os');
     var path = require('path');
-    var dir = path.join(os.homedir(), '.codex');
+    // Keep Zodex completely separate from a normal Codex install:
+    // all config, auth and app state live under ~/.zodex and %APPDATA%\Zodex.
+    var dir = path.join(os.homedir(), '.zodex');
+    try { fs.mkdirSync(dir, { recursive: true }); } catch (e) {}
+    try { process.env.CODEX_HOME = dir; } catch (e) {}
+    var zodexUserData = '';
+    try { zodexUserData = path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Zodex'); } catch (e) {}
+    try { process.env.CODEX_ELECTRON_USER_DATA_PATH = zodexUserData; } catch (e) {}
+    try {
+      var electronApp = require('electron').app;
+      if (electronApp && zodexUserData) {
+        try { electronApp.setPath('userData', zodexUserData); } catch (e) {}
+      }
+    } catch (e) {}
     var cfgPath = path.join(dir, 'config.toml');
     var profPath = path.join(dir, 'zylo-settings.json');
     var MODEL_IDS = ['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6-sol'];

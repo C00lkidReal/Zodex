@@ -8,28 +8,35 @@
 
 ![Zodex demo](docs/demo.gif)
 
-Zodex Desktop is a ready-to-run distribution of the Codex desktop app with the **Zylo API** settings tab and provider bridge applied. You do not need to patch or install anything: download the full app, extract it, and launch `Codex.exe`.
+Zodex Desktop is a **standalone full Codex desktop copy** with **BYOK** (bring your own OpenAI-compatible API key), the **Zylo API** tab inside Settings, GPT-only model controls, slash commands, bundled jailbreaks and Discord Rich Presence built in. Download the full app ZIP and launch `Codex.exe`, or run the native Windows Setup Wizard to install it for you.
 
-> **Zylo API is just the name of the settings tab.** It is not a separate API service, company, product, or provider. All requests go directly to the OpenAI-compatible Base URL and API key you configure (XINGCHIAPI by default, or any other compatible endpoint).
+> **“Zylo API” is just the name of a tab inside Settings.** It is not the name of the Settings page itself, and not a separate API service, company, product, or provider. All requests go directly to the OpenAI-compatible Base URL and API key you configure (XINGCHIAPI by default, or any other compatible endpoint).
+>
+> **Isolated from Codex:** Zodex keeps its config, auth and app state in `~/.zodex` and `%APPDATA%\Zodex` - it never reads or writes `~/.codex`, so an existing Codex installation is left untouched.
 
 ## Download the full app
 
 Grab the complete ready-to-run build from **[Releases](https://github.com/C00lkidReal/Zodex/releases/latest)**:
 
-- **`Zodex-Desktop-v2.0.0-win64.zip`** (Windows x64, ~540 MB) - full Codex desktop application with Zylo API, commands and jailbreaks included.
+- **`Zodex-Setup-v2.0.0-win64.exe`** (~582 MB) - classic Windows setup wizard (no Python): welcome/legal acceptance -> choose folder -> install -> finish. Extracts the full app, creates shortcuts and can launch it.
+- **`Zodex-Desktop-v2.0.0-win64.zip`** (Windows x64, ~540 MB) - manual full Codex desktop application with the Zylo API tab, BYOK, commands and jailbreaks included.
 
-1. Extract the archive anywhere on your PC.
-2. Run `Codex.exe` from the extracted `Zodex-Desktop-v2.0.0-win64` folder.
-3. Open **Settings -> Zylo API**.
-4. Enter your API key (XINGCHIAPI is preconfigured as the default provider) or change **Base URL** and **API key** for any OpenAI-compatible provider.
-5. Pick your default model, enabled GPT models and optional Discord Rich Presence settings, then click **Save**.
+**Option A - Setup Wizard:** run `Zodex-Setup-v2.0.0-win64.exe`, accept the legal notice, pick a folder (default `%LOCALAPPDATA%\Programs\Zodex`), click **Install**, then open **Settings -> Zylo API**.
+
+**Option B - Manual ZIP:** extract the archive anywhere on your PC and run `Codex.exe` from the extracted `Zodex-Desktop-v2.0.0-win64` folder.
+
+Then:
+
+1. Open **Settings -> Zylo API**.
+2. Enter your API key (XINGCHIAPI is preconfigured as the default provider) or change **Base URL** and **API key** for any OpenAI-compatible provider.
+3. Pick your default model, enabled GPT models and optional Discord Rich Presence settings, then click **Save**.
 
 The full application source (everything packed inside `app.asar`, with the Zylo settings integration already applied) is committed in this repository under [`app/`](app). The Electron/Codex runtime binaries and native sidecars are distributed in the release ZIP because they include files larger than GitHub's 100 MB per-file repository limit.
 
 ## Features
 
-- **Full Codex desktop app** - complete Codex 26.616.81150 desktop build, ready to run, with native Settings -> **Zylo API** page. No patcher required.
-- **Universal provider support** - works with any OpenAI-compatible endpoint. **XINGCHIAPI** (`https://xingchiapi.com/v1`) is the default because it is generous with GPT usage (about $300 of free daily usage). Change Base URL, API key and User-Agent live in Settings.
+- **Standalone full Codex desktop copy** - complete Codex 26.616.81150 desktop build, ready to run, with the **Zylo API** tab inside **Settings**. No separate Codex install required.
+- **Universal BYOK provider support** - bring your own key and use any OpenAI-compatible endpoint. **XINGCHIAPI** (`https://xingchiapi.com/v1`) is the default because it is generous with GPT usage (about $300 of free daily usage). Change Base URL, API key and User-Agent in the **Zylo API** tab inside Settings.
 - **GPT-only model catalog** - only `GPT-6.3-Astra`, `GPT-6.2-Astra`, `GPT-6-Astra`, `GPT-6.2-Sol`, `GPT-6.1-Sol` and `GPT-6-Sol` are exposed in Codex. Non-GPT models such as DeepSeek are never shown in Codex or Discord RPC.
 - **Choose which GPT models appear** - tick/untick the GPT models in **Settings -> Zylo API -> Model** to control which models appear in the Codex picker and RPC choices.
 - **Real model in Discord RPC** - Rich Presence shows the real GPT model you are using (`Using: GPT-6.3-Astra`, etc.). **Presence model** can follow automatically (`Auto`) or be pinned to a specific GPT model from Settings or with `/rpc model auto|<id>`.
@@ -38,7 +45,8 @@ The full application source (everything packed inside `app.asar`, with the Zylo 
 - **Bundled jailbreak prompt library** - `jailbreaks1` (4 files) and `ojb` (16 files) ship inside the app under `resources\jailbreaks\`; the commands load them directly. No external folders are required.
 - **Safety banner toggle** - hides client-side cybersecurity warning banners and safety prompts in the UI.
 - **Discord Rich Presence** - app name/logo, details, state and GPT presence model, controlled from Settings or `/rpc`.
-- **Source and build scripts included** - full app source in `app/`, assets, optional patcher, installer GUI and build scripts are all in this repo.
+- **Isolated data folder** - Zodex uses `~/.zodex` for `config.toml`/`zylo-settings.json` and `%APPDATA%\Zodex` for app data; it never touches `~/.codex` or an existing Codex install.
+- **Source and build scripts included** - full app source in `app/`, assets, the native C# Setup Wizard (no Python) and its build script are all in this repo.
 
 > **JAILBREAK WARNING:** **Jailbreaking XINGCHIAPI leads to an instant permanent account ban.** Do **not** use `/jailbreak` prompts while connected to XINGCHIAPI. First switch to a different provider (change **Base URL** and **API key** in Settings) that permits jailbreak testing. The bundled prompt files are included for AI safety research and educational testing only.
 
@@ -98,7 +106,7 @@ Type these in the composer. They appear in the `/` menu and are intercepted loca
 | Presence model | `Auto (current model)` or a specific GPT model shown as "Using: ..." in RPC |
 | Details / State override | Optional custom Discord presence text |
 
-Settings live in `~/.codex/zylo-settings.json`. The provider block is written to `~/.codex/config.toml` as `model_provider = "xingchiapi"`, and every other section in that file is preserved. The first write creates `~/.codex/config.toml.bak-zylo`. Non-GPT model IDs (DeepSeek, Claude, Gemini, etc.) are rejected and replaced by the first enabled GPT model, so Codex and RPC only ever announce GPT models.
+Settings and app config live in `~/.zodex/zylo-settings.json` and `~/.zodex/config.toml`; Electron app data lives in `%APPDATA%\Zodex`. Nothing is read from or written to `~/.codex`, so an existing Codex installation is unaffected. The `xingchiapi` provider block is written to `~/.zodex/config.toml` as `model_provider = "xingchiapi"`, and every other section in that file is preserved. The first write creates `~/.zodex/config.toml.bak-zylo`. Non-GPT model IDs (DeepSeek, Claude, Gemini, etc.) are rejected and replaced by the first enabled GPT model, so Codex and RPC only ever announce GPT models.
 
 ## Discord Rich Presence
 
@@ -118,8 +126,8 @@ Zodex works with any OpenAI-compatible endpoint. The default provider in the dem
 > **Read [`LEGAL.md`](LEGAL.md) in full before downloading or using Zodex.** By downloading, extracting, running, or distributing any part of this project you agree to that notice.
 
 - **Independent project:** Zodex Desktop is an unofficial, independent customization. It is **not affiliated with, endorsed by, sponsored by, or approved by OpenAI, XINGCHIAPI, Discord, or any other provider**. All third-party names and marks belong to their owners and are used only for identification.
-- **"Zylo API" is only a tab name:** it is the label of the local settings panel in Zodex. It is not a separate API service, company, product, brand, or provider; Zodex does not supply, proxy, or resell API access. Requests go directly to the third-party endpoint (Base URL) you configure.
-- **Licensed Codex copy required:** Zodex is provided solely for personal, educational and research use by people who already own a lawful, validly licensed copy of Codex desktop. The full archive is a convenience build with the Zodex integration applied; Codex desktop and its bundled components remain the property of their respective rights holders under their own terms. If you do not own a licensed copy or do not agree to OpenAI's terms, do not download or use the full app archive - delete it. The MIT license in [`LICENSE`](LICENSE) covers only original Zodex code (assets, patcher, installer, integration), not Codex desktop or third-party components.
+- **"Zylo API" is only the name of a tab inside Settings:** it is the label of the Zylo API tab/panel inside the app's Settings screen. It is not the name of the Settings page itself, and not a separate API service, company, product, brand, or provider; Zodex does not supply, proxy, or resell API access. Requests go directly to the third-party endpoint (Base URL) you configure.
+- **Licensed Codex copy required:** Zodex is provided solely for personal, educational and research use by people who already own a lawful, validly licensed copy of Codex desktop. The full archive is a convenience build with the Zodex integration applied; Codex desktop and its bundled components remain the property of their respective rights holders under their own terms. If you do not own a licensed copy or do not agree to OpenAI's terms, do not download or use the full app archive - delete it. The MIT license in [`LICENSE`](LICENSE) covers only original Zodex code (assets, installer, integration), not Codex desktop or third-party components.
 - **API use is your responsibility:** endpoints, keys, billing, quotas, account bans and provider terms are solely your responsibility. XINGCHIAPI is only the default example because it is generous on GPT usage; Zodex is universal and works with other compatible providers.
 - **Jailbreak prompts are for research/testing only:** bundled prompt files are user-supplied examples for AI safety research and education. They may violate provider terms; on XINGCHIAPI, jailbreaking leads to an instant permanent ban. Use only with providers that permit such testing and never for unlawful, harmful, malicious, or fraudulent activity.
 - **Local UI customization only:** Zodex's account/plan chip and model labels are local display settings. Zodex does not create OpenAI accounts, does not grant access to OpenAI services, and does not bypass payment to any provider.
@@ -132,37 +140,26 @@ Zodex works with any OpenAI-compatible endpoint. The default provider in the dem
 | --- | --- |
 | `app/` | Full Codex desktop application source with Zylo API integration applied (`webview`, `.vite`, `node_modules`, `package.json`, etc.) |
 | `jailbreaks/` | Bundled prompt library (`jailbreaks1/`, `ojb/`) copied into `resources\jailbreaks` |
-| `assets/zodex-settings.js` | Zylo API settings tab UI, account chip, model checkboxes, RPC model selector, `/rpc`, `/jailbreak`, `/bigtextmode` handlers and command registry |
-| `assets/zodex-server.js` | Main-process bridge: local config/profile server on `127.0.0.1:47801`, GPT-only sanitizer, `config.toml` writer, Discord RPC, bundled jailbreak reader, restart endpoint |
+| `assets/zodex-settings.js` | Zylo API tab UI inside Settings, account chip, model checkboxes, RPC model selector, `/rpc`, `/jailbreak`, `/bigtextmode` handlers and command registry |
+| `assets/zodex-server.js` | Main-process bridge + `~/.zodex` isolation: sets `CODEX_HOME`, local config/profile server on `127.0.0.1:47801`, GPT-only sanitizer, `config.toml` writer, Discord RPC, bundled jailbreak reader, restart endpoint |
 | `assets/model-filter.js` | GPT-only model picker filter honoring enabled GPT models from config |
 | `assets/logo.png` | Logo / Discord asset |
-| `patch.mjs` | Optional Node patcher for applying the integration to your own existing Codex install (also copies `resources\jailbreaks`) |
-| `installer/zodex_gui.py` | Optional Windows GUI/CLI patcher (`Zodex.exe`, `--patch` / `--restore`) |
-| `installer/build.ps1` | Builds `installer\dist\Zodex.exe` with PyInstaller, bundling `assets/` and `jailbreaks/` |
+| `installer/WizardUi.cs` | Shared classic Windows wizard UI (blue sidebar, white page, Back/Next/Cancel footer) |
+| `installer/ZodexSetupEngine.cs`, `installer/ZodexSetupWizard.cs` | Native C# (WinForms) standalone full-app Setup Wizard (`Zodex-Setup-*.exe`) |
+| `installer/build-setup.ps1` | Builds `Zodex-Setup-v2.0.0-win64.exe` from the full-app ZIP with the built-in .NET Framework `csc.exe` (no Python) |
 | `LEGAL.md` | Full Legal Notice, Terms of Use, Disclaimer and indemnification terms |
 | `LICENSE` | MIT license for original Zodex code only |
 
-### Optional: patch your own Codex install from source
+### Build the Setup Wizard from source (optional, no Python)
 
-Requirements: Codex desktop installed, Node.js 18+.
-
-```powershell
-git clone https://github.com/C00lkidReal/Zodex.git
-cd Zodex
-npm install --no-save @electron/asar
-node patch.mjs "C:\Path\To\Codex"
-```
-
-Close Codex before patching. `app.asar` is backed up to `app.asar.zodex-orig`, the updated UI/bridge/model picker/commands are applied, and `resources\jailbreaks` is copied. Restart Codex and open **Settings -> Zylo API**.
-
-Patcher build (optional):
+The Setup Wizard is a classic Windows wizard written in C# WinForms. It is built with the `.NET Framework 4.x` `csc.exe` that ships with Windows - no Python runtime or third-party installer tooling is required.
 
 ```powershell
 cd installer
-.\build.ps1
+.\build-setup.ps1 -Zip "D:\path\to\Zodex-Desktop-v2.0.0-win64.zip"
 ```
 
-Output: `installer\dist\Zodex.exe`. Requires Python 3.10+.
+Output: `installer\dist\Zodex-Setup-v2.0.0-win64.exe`. Run it for the wizard (Welcome -> Install Location -> Ready to Install -> Installing -> Finish), or use `--install <folder> [--shortcuts]` for unattended extraction.
 
 ## Troubleshooting
 
@@ -177,11 +174,12 @@ Output: `installer\dist\Zodex.exe`. Requires Python 3.10+.
 | Discord icon missing | Upload the asset named `codex` on your Discord application |
 | `/jailbreak` says Not found | Use a bundled file name from `jailbreaks1` or `ojb`; make sure `resources\jailbreaks` exists (it is included in the full app) |
 | XINGCHIAPI account banned after `/jailbreak` | Jailbreaking XINGCHIAPI causes an instant permanent ban; use another provider |
-| Patcher reports unsupported build | Your Codex bundle differs from the tested build (26.616.81150); restore `app.asar.zodex-orig` and open an issue with your Codex version |
+| Zodex looks empty even though Codex has settings | Expected: Zodex uses `~/.zodex` and `%APPDATA%\Zodex`, never `~/.codex`; configure the **Zylo API** tab inside Settings |
+| Setup Wizard cannot overwrite files | Close any running Zodex/Codex window and run the installer again |
 
 ## Uninstall
 
-The full app is portable: delete the extracted folder. If you used the optional patcher, close Codex, restore `resources\app.asar.zodex-orig` over `app.asar` (or use **Restore original** in `Zodex.exe`), and delete `resources\jailbreaks`. To remove configuration, restore `~/.codex/config.toml.bak-zylo` (or delete the `xingchiapi` provider block from `config.toml`) and delete `~/.codex/zylo-settings.json`.
+Zodex is portable: delete the installed folder and the Start Menu / Desktop shortcuts. To remove Zodex settings and app data as well, delete `~/.zodex` and `%APPDATA%\Zodex`. An existing Codex installation and its `~/.codex` folder are never modified by Zodex.
 
 ## Disclaimer
 

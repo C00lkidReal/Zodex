@@ -1,7 +1,4 @@
 /node_modules/
 *.log
-__pycache__/
-*.pyc
-*.spec
 installer/build/
 installer/dist/
