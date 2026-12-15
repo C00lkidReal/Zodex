@@ -412,7 +412,7 @@
     const header = el('div', { class: 'flex items-center justify-between gap-3 pb-panel' }, [
       el('div', { class: 'flex min-w-0 flex-1 flex-col gap-1.5 pb-panel' }, [
         el('div', { class: 'electron:heading-lg heading-base truncate', text: 'Zylo API' }),
-        el('div', { class: 'text-sm font-normal text-token-text-tertiary', text: 'Built-in Zylo API provider for Codex desktop: endpoint, GPT models, jailbreaks and Discord Rich Presence.' }),
+        el('div', { class: 'text-sm font-normal text-token-text-tertiary', text: 'Zylo API is just the name of this settings tab. Configure any OpenAI-compatible endpoint below; XINGCHIAPI is the default.' }),
       ]),
     ]);
 
@@ -504,7 +504,7 @@
       el('div', { class: 'flex flex-col gap-2 pt-1' }, [
         el('div', { class: 'zy-actions' }, [saveBtn]),
         el('div', { id: 'zylo-status', class: 'zy-status' }),
-        el('div', { class: 'text-xs', style: 'color:var(--vscode-descriptionForeground,rgba(255,255,255,.45));line-height:1.5', text: 'Zodex is an independent, unofficial customization for personal and educational use. Not affiliated with or endorsed by OpenAI, XINGCHIAPI, or Discord. Use only in compliance with applicable laws and provider terms.' }),
+        el('div', { class: 'text-xs', style: 'color:var(--vscode-descriptionForeground,rgba(255,255,255,.45));line-height:1.5', text: 'Zodex is an independent, unofficial customization for personal and educational use. Not affiliated with or endorsed by OpenAI, XINGCHIAPI, or Discord. "Zylo API" is only the name of this settings tab, not a separate API service or provider. Use only in compliance with applicable laws and provider terms.' }),
       ]),
     ]));
     pane.appendChild(wrap);

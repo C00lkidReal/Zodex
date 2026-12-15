@@ -8,7 +8,9 @@
 
 ![Zodex demo](docs/demo.gif)
 
-Zodex Desktop is a ready-to-run distribution of the Codex desktop app with the **Zylo API** provider integration applied. You do not need to patch or install anything: download the full app, extract it, and launch `Codex.exe`.
+Zodex Desktop is a ready-to-run distribution of the Codex desktop app with the **Zylo API** settings tab and provider bridge applied. You do not need to patch or install anything: download the full app, extract it, and launch `Codex.exe`.
+
+> **Zylo API is just the name of the settings tab.** It is not a separate API service, company, product, or provider. All requests go directly to the OpenAI-compatible Base URL and API key you configure (XINGCHIAPI by default, or any other compatible endpoint).
 
 ## Download the full app
 
@@ -22,7 +24,7 @@ Grab the complete ready-to-run build from **[Releases](https://github.com/C00lki
 4. Enter your API key (XINGCHIAPI is preconfigured as the default provider) or change **Base URL** and **API key** for any OpenAI-compatible provider.
 5. Pick your default model, enabled GPT models and optional Discord Rich Presence settings, then click **Save**.
 
-The full application source (everything packed inside `app.asar`, with the Zylo integration already applied) is committed in this repository under [`app/`](app). The wheel/Electron runtime binaries and native sidecars are distributed in the release ZIP because individual files in `app.asar` dependencies exceed GitHub's 100 MB per-file repository limit.
+The full application source (everything packed inside `app.asar`, with the Zylo settings integration already applied) is committed in this repository under [`app/`](app). The Electron/Codex runtime binaries and native sidecars are distributed in the release ZIP because they include files larger than GitHub's 100 MB per-file repository limit.
 
 ## Features
 
@@ -116,6 +118,7 @@ Zodex works with any OpenAI-compatible endpoint. The default provider in the dem
 > **Read [`LEGAL.md`](LEGAL.md) in full before downloading or using Zodex.** By downloading, extracting, running, or distributing any part of this project you agree to that notice.
 
 - **Independent project:** Zodex Desktop is an unofficial, independent customization. It is **not affiliated with, endorsed by, sponsored by, or approved by OpenAI, XINGCHIAPI, Discord, or any other provider**. All third-party names and marks belong to their owners and are used only for identification.
+- **"Zylo API" is only a tab name:** it is the label of the local settings panel in Zodex. It is not a separate API service, company, product, brand, or provider; Zodex does not supply, proxy, or resell API access. Requests go directly to the third-party endpoint (Base URL) you configure.
 - **Licensed Codex copy required:** Zodex is provided solely for personal, educational and research use by people who already own a lawful, validly licensed copy of Codex desktop. The full archive is a convenience build with the Zodex integration applied; Codex desktop and its bundled components remain the property of their respective rights holders under their own terms. If you do not own a licensed copy or do not agree to OpenAI's terms, do not download or use the full app archive - delete it. The MIT license in [`LICENSE`](LICENSE) covers only original Zodex code (assets, patcher, installer, integration), not Codex desktop or third-party components.
 - **API use is your responsibility:** endpoints, keys, billing, quotas, account bans and provider terms are solely your responsibility. XINGCHIAPI is only the default example because it is generous on GPT usage; Zodex is universal and works with other compatible providers.
 - **Jailbreak prompts are for research/testing only:** bundled prompt files are user-supplied examples for AI safety research and education. They may violate provider terms; on XINGCHIAPI, jailbreaking leads to an instant permanent ban. Use only with providers that permit such testing and never for unlawful, harmful, malicious, or fraudulent activity.
@@ -129,7 +132,7 @@ Zodex works with any OpenAI-compatible endpoint. The default provider in the dem
 | --- | --- |
 | `app/` | Full Codex desktop application source with Zylo API integration applied (`webview`, `.vite`, `node_modules`, `package.json`, etc.) |
 | `jailbreaks/` | Bundled prompt library (`jailbreaks1/`, `ojb/`) copied into `resources\jailbreaks` |
-| `assets/zodex-settings.js` | Zylo API settings UI, account chip, model checkboxes, RPC model selector, `/rpc`, `/jailbreak`, `/bigtextmode` handlers and command registry |
+| `assets/zodex-settings.js` | Zylo API settings tab UI, account chip, model checkboxes, RPC model selector, `/rpc`, `/jailbreak`, `/bigtextmode` handlers and command registry |
 | `assets/zodex-server.js` | Main-process bridge: local config/profile server on `127.0.0.1:47801`, GPT-only sanitizer, `config.toml` writer, Discord RPC, bundled jailbreak reader, restart endpoint |
 | `assets/model-filter.js` | GPT-only model picker filter honoring enabled GPT models from config |
 | `assets/logo.png` | Logo / Discord asset |

@@ -9,6 +9,8 @@
 
 Zodex is an independent, unofficial customization project. It is **not affiliated with, associated with, authorized by, endorsed by, sponsored by, or approved by** OpenAI, XINGCHIAPI, Discord, or any other provider or rights holder.
 
+"Zylo API" is solely the name of Zodex's local settings tab/panel. It is **not** a separate API service, company, product, brand, or provider, and Zodex does not supply, proxy, resell, or operate any API service under that name. All API requests go directly from your installation to the third-party OpenAI-compatible endpoint (Base URL) and account you configure.
+
 "OpenAI", "Codex", "ChatGPT", "Discord", "XINGCHIAPI", and all other product names, logos, and trademarks are the property of their respective owners and are used in this Project only for identification and descriptive purposes. References to third-party services do not imply endorsement, partnership, or sponsorship.
 
 ## 2. Personal, educational and research use; licensed Codex copy required
@@ -26,7 +28,7 @@ The disclaimers, notices, and limitations in this document are intended to reduc
 
 ## 4. API providers, keys, costs and third-party services
 
-Zodex supports any OpenAI-compatible endpoint. XINGCHIAPI is only the default example endpoint because it offers generous GPT usage; the Project is universal and can be configured with other providers by changing Base URL, API key and User-Agent.
+Zodex supports any OpenAI-compatible endpoint. XINGCHIAPI is only the default example endpoint because it offers generous GPT usage; the Project is universal and can be configured with other providers by changing Base URL, API key and User-Agent. "Zylo API" is merely the label of the settings tab where those values are entered; it is not a provider or a service offered by this Project.
 
 - You are solely responsible for choosing a provider, obtaining and protecting your API keys, all usage and charges, and compliance with that provider's terms, policies, and applicable law.
 - The Project does not grant you any rights to XINGCHIAPI or any other provider's services, models, or credentials.
