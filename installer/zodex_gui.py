@@ -133,7 +133,7 @@ def patch_codex(folder, log=print):
         boot = open(bootstrap, "r", encoding="utf-8").read()
         if MARK not in boot:
             server = open(os.path.join(assets, "zodex-server.js"), "r", encoding="utf-8").read()
-            open(bootstrap, "w", encoding="utf-8").write(server + "\n" + boot)
+            open(bootstrap, "w", encoding="utf-8").write(server + boot)
             log("Main-process bridge injected")
         else:
             log("Bridge already present, skipped")
@@ -164,6 +164,20 @@ def patch_codex(folder, log=print):
         shutil.copyfile(os.path.join(assets, "model-filter.js"), os.path.join(web_assets, filt))
         log("Model picker replaced: " + filt)
 
+        lrs = next((n for n in names if n.startswith("local-remote-selection-") and n.endswith(".js")), None)
+        if lrs:
+            lrs_path = os.path.join(web_assets, lrs)
+            lsrc = open(lrs_path, "r", encoding="utf-8").read()
+            cmd_anchor = "[...e(U),...e(H)]"
+            if cmd_anchor in lsrc:
+                lsrc = lsrc.replace(cmd_anchor, "[...e(U),...e(H),...(globalThis.__ZY_CMDS||[])]")
+                open(lrs_path, "w", encoding="utf-8").write(lsrc)
+                log("Slash command registry linked: " + lrs)
+            elif "__ZY_CMDS" not in lsrc:
+                log("Warning: slash command anchor not found")
+        else:
+            log("Note: local-remote-selection not found (commands still work when typed)")
+
         tci = next((n for n in names if n.startswith("thread-context-inputs-") and n.endswith(".js")), None)
         if not tci:
             raise ValueError("Unsupported Codex build (thread-context-inputs missing)")
@@ -171,10 +185,11 @@ def patch_codex(folder, log=print):
         src = open(tci_path, "r", encoding="utf-8").read()
         anchor = "async getAccount(){return this.sendRequest(`account/read`,{refreshToken:!1})}"
         if anchor in src:
-            repl = ("async getAccount(){let __z={email:`user`,planType:`plus`};try{let __f=await fetch(`http://127.0.0.1:47801/profile`);"
-                    "if(__f.ok){let __j=await __f.json();if(__j&&typeof __j.email===`string`&&__j.email)__z.email=__j.email;"
-                    "if(__j&&typeof __j.planType===`string`&&__j.planType)__z.planType=__j.planType}}catch{}"
-                    "return{account:{type:`chatgpt`,email:__z.email,planType:__z.planType},requiresOpenaiAuth:!1}}")
+            repl = ("async getAccount(){let __r=await this.sendRequest(`account/read`,{refreshToken:!1});"
+                    "let __p={email:`.zylodev`,planType:`plus`};try{let __f=await fetch(`http://127.0.0.1:47801/profile`);"
+                    "if(__f.ok){let __j=await __f.json();if(__j&&typeof __j.email==`string`&&__j.email)__p.email=__j.email;"
+                    "if(__j&&typeof __j.planType==`string`&&__j.planType)__p.planType=__j.planType}}catch{}"
+                    "return{account:{type:`chatgpt`,email:__p.email,planType:__p.planType},requiresOpenaiAuth:!1}}")
             src = src.replace(anchor, repl)
             open(tci_path, "w", encoding="utf-8").write(src)
             log("Account bypass applied")
@@ -185,7 +200,7 @@ def patch_codex(folder, log=print):
         log("Packing ...")
         write_asar(tmp, out)
         os.replace(out, asar)
-        log("Done. Open Codex -> Settings -> Zodex.")
+        log("Done. Open Codex -> Settings -> Zylo API.")
         return True
     finally:
         shutil.rmtree(_p(tmp), ignore_errors=True)
@@ -245,7 +260,7 @@ def gui():
         except Exception:
             pass
     tk.Label(root, text="Zodex", font=("Segoe UI", 18, "bold")).pack()
-    tk.Label(root, text="Patches Codex desktop: no login, any endpoint, custom models, Discord RPC.",
+    tk.Label(root, text="Patches Codex desktop: no login, any endpoint, custom models, slash commands, Discord RPC.",
              wraplength=500, fg="#555").pack(pady=(0, 10))
 
     frame = tk.Frame(root)

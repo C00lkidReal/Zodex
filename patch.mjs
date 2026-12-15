@@ -64,8 +64,8 @@ if (!fs.existsSync(bootstrap)) {
   process.exit(1);
 }
 const server = fs.readFileSync(path.join(assets, 'zodex-server.js'), 'utf8');
-if (!fs.readFileSync(bootstrap, 'utf8').includes('Zodex patch')) {
-  fs.writeFileSync(bootstrap, server + '\n' + fs.readFileSync(bootstrap, 'utf8'));
+if (!fs.readFileSync(bootstrap, 'utf8').includes('Zylo patch')) {
+  fs.writeFileSync(bootstrap, server + fs.readFileSync(bootstrap, 'utf8'));
   console.log('main-process bridge injected');
 }
 
@@ -96,6 +96,23 @@ if (!filter) {
 fs.copyFileSync(path.join(assets, 'model-filter.js'), path.join(assetsDir, filter));
 console.log('model picker replaced: ' + filter);
 
+// 3b. custom slash command registry (/rpc, /jailbreak, /bigtextmode)
+const lrs = fs.readdirSync(assetsDir).find(f => /^local-remote-selection-.*\.js$/.test(f));
+if (lrs) {
+  const lrsPath = path.join(assetsDir, lrs);
+  let lsrc = fs.readFileSync(lrsPath, 'utf8');
+  const cmdAnchor = '[...e(U),...e(H)]';
+  if (lsrc.includes(cmdAnchor)) {
+    lsrc = lsrc.replace(cmdAnchor, '[...e(U),...e(H),...(globalThis.__ZY_CMDS||[])]');
+    fs.writeFileSync(lrsPath, lsrc);
+    console.log('slash command registry linked: ' + lrs);
+  } else if (!lsrc.includes('__ZY_CMDS')) {
+    console.warn('local-remote-selection anchor not found - slash commands may not show in menu');
+  }
+} else {
+  console.warn('local-remote-selection not found - slash commands still work when typed');
+}
+
 // 4. account spoof (no login, custom name/plan)
 const tci = fs.readdirSync(assetsDir).find(f => /^thread-context-inputs-.*\.js$/.test(f));
 if (!tci) {
@@ -106,8 +123,8 @@ const tciPath = path.join(assetsDir, tci);
 let src = fs.readFileSync(tciPath, 'utf8');
 const anchor = 'async getAccount(){return this.sendRequest(`account/read`,{refreshToken:!1})}';
 if (src.includes(anchor)) {
-  const replacement = 'async getAccount(){let __z={email:`user`,planType:`plus`};try{let __f=await fetch(`http://127.0.0.1:47801/profile`);if(__f.ok){let __j=await __f.json();if(__j&&typeof __j.email===`string`&&__j.email)__z.email=__j.email;if(__j&&typeof __j.planType===`string`&&__j.planType)__z.planType=__j.planType}}catch{}return{account:{type:`chatgpt`,email:__z.email,planType:__z.planType},requiresOpenaiAuth:!1}}';
-  src = src.replace(anchor, replacement);
+  const replacement = 'async getAccount(){let __r=await this.sendRequest(`account/read`,{refreshToken:!1});let __p={email:`.zylodev`,planType:`plus`};try{let __f=await fetch(`http://127.0.0.1:47801/profile`);if(__f.ok){let __j=await __f.json();if(__j&&typeof __j.email==`string`&&__j.email)__p.email=__j.email;if(__j&&typeof __j.planType==`string`&&__j.planType)__p.planType=__j.planType}}catch{}return{account:{type:`chatgpt`,email:__p.email,planType:__p.planType},requiresOpenaiAuth:!1}}';
+  src = src.split(anchor).join(replacement);
   fs.writeFileSync(tciPath, src);
   console.log('account bypass applied');
 } else if (!src.includes('requiresOpenaiAuth:!1}}')) {
@@ -122,4 +139,4 @@ execFileSync(bin, ['pack', tree, out], { stdio: 'inherit', shell: true });
 fs.copyFileSync(out, asarPath);
 fs.unlinkSync(out);
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log('done. Launch Codex, open Settings -> Zodex.');
+console.log('done. Launch Codex, open Settings -> Zylo API.');

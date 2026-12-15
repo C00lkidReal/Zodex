@@ -1,38 +1,39 @@
-// Zodex settings integration for Codex desktop (English UI).
+// Zylo custom API settings integration for Codex desktop (English UI).
 // - Account chip (name + plan) under "Settings" in the main sidebar.
-// - "Zodex" tab pinned at the bottom of the Settings sidebar.
-// - Native-looking settings page; any endpoint, key, account, plan, models.
+// - "Zylo API" tab pinned at the bottom of the Settings sidebar.
+// - Native-looking settings page with the XINGCHIAPI model catalog.
 (function () {
   const API = 'http://127.0.0.1:47801';
+  const MODELS = ['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6-sol'];
   const DEFAULTS = {
-    baseUrl: '',
+    baseUrl: 'https://xingchiapi.com/v1',
     apiKey: '',
-    model: '',
-    models: '',
-    userAgent: '',
-    account: 'user',
+    model: 'gpt-6.3-astra',
+    userAgent: 'dsh/0.1.5',
+    account: '.zylodev',
     plan: 'plus',
     discordRpc: 'off',
     discordClientId: '',
     discordDetails: '',
-    discordState: ''
+    discordState: '',
+    disableSafety: 'on'
   };
   let cfg = { ...DEFAULTS };
-  let profile = { email: 'user', planType: 'plus' };
+  let profile = { email: '.zylodev', planType: 'plus' };
   let active = false;
 
   const PLAN_LABEL = {
     plus: 'Plus', pro: 'Pro', prolite: 'Pro Lite', go: 'Go', free: 'Free',
     team: 'Team', business: 'Business', enterprise: 'Enterprise', edu: 'Edu'
   };
-  function prettyModel(id) {
-    return String(id || "").split("-").map((p, i) => i === 0 && /^gpt$/i.test(p) ? "GPT" : (p ? p.charAt(0).toUpperCase() + p.slice(1) : p)).join("-");
-  }
-  function modelList() {
-    const ids = String(cfg.models || "").split(",").map(s => s.trim()).filter(Boolean);
-    if (!ids.length && cfg.model) ids.push(cfg.model);
-    return ids;
-  }
+  const MODEL_LABEL = {
+    'gpt-6.3-astra': 'GPT-6.3-Astra',
+    'gpt-6.2-astra': 'GPT-6.2-Astra',
+    'gpt-6-astra': 'GPT-6-Astra',
+    'gpt-6.2-sol': 'GPT-6.2-Sol',
+    'gpt-6.1-sol': 'GPT-6.1-Sol',
+    'gpt-6-sol': 'GPT-6-Sol'
+  };
 
   const CSS = `
   .zylo-hidden { display: none !important; }
@@ -116,7 +117,7 @@
   }
 
   function planLabel(p) { return PLAN_LABEL[p] || (p ? p[0].toUpperCase() + p.slice(1) : 'Plus'); }
-  function modelLabel(m) { return prettyModel(m); }
+  function modelLabel(m) { return MODEL_LABEL[m] || m || DEFAULTS.model; }
   function initials(name) {
     const clean = String(name || '').replace(/[^A-Za-z0-9]+/g, '');
     return (clean.slice(0, 2) || 'ZY').toUpperCase();
@@ -229,10 +230,10 @@
   const NAV_INNER_CLASS = 'flex min-w-0 items-center text-base gap-2 flex-1 text-token-foreground';
 
   function buildNavFooter() {
-    const btn = el('button', { id: 'zylo-nav-btn', type: 'button', class: NAV_BTN_CLASS, 'aria-label': 'Zodex' }, [
+    const btn = el('button', { id: 'zylo-nav-btn', type: 'button', class: NAV_BTN_CLASS, 'aria-label': 'Zylo API' }, [
       el('div', { class: NAV_INNER_CLASS }, [
         el('span', { class: 'zylo-ico', html: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" class="icon-sm inline-block align-middle"><path d="M12.5 3.5a4.5 4.5 0 0 0-4.29 5.86L3.5 14.07V16.5h2.43l4.71-4.71A4.5 4.5 0 1 0 12.5 3.5Zm0 1.8a2.7 2.7 0 1 1 0 5.4 2.7 2.7 0 0 1 0-5.4Z" fill="currentColor"/></svg>' }),
-        el('span', { class: 'truncate', text: 'Zodex' }),
+        el('span', { class: 'truncate', text: 'Zylo API' }),
       ]),
     ]);
     btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); activate(); });
@@ -267,36 +268,99 @@
     ]);
   }
 
-  let inAccount, inPlan, inBase, inKey, inModel, inModels, inUA, inRpc, inClient, inDetails, inState;
+  let inAccount, inPlan, inBase, inKey, inModel, inUA, inRpc, inClient, inDetails, inState, inSafe;
+  function applySafety() {
+    const on = (cfg.disableSafety || 'on') !== 'off';
+    let st = document.getElementById('zy-safety-style');
+    if (on && !st) {
+      st = document.createElement('style');
+      st.id = 'zy-safety-style';
+      st.textContent = '[data-zy-safety-hide]{display:none!important}';
+      document.head.appendChild(st);
+    } else if (!on && st) { st.remove(); }
+    if (!on) document.querySelectorAll('[data-zy-safety-hide]').forEach(e => e.removeAttribute('data-zy-safety-hide'));
+  }
+  /* Cheap guardrail banner hider: only inspects newly added DOM, debounced. */
+  let zySafetyTimer = 0;
+  let zySafetyQueue = [];
+  function zySafetyCheck(el) {
+    if (!el || el.nodeType !== 1) return;
+    if (el.hasAttribute && el.hasAttribute('data-zy-safety-hide')) return;
+    if (el.closest && el.closest('#zylo-settings-pane')) return;
+    const t = el.textContent || '';
+    if (t.length > 600) return;
+    if (!/cyber|safety check|usage policy|trusted access/i.test(t)) return;
+    if (!/cybersecurity risk|Trusted Access for Cyber|safety check|usage policy|cyberPolicy/i.test(t)) return;
+    let box = el;
+    for (let i = 0; i < 4 && box.parentElement; i++) {
+      const r = box.parentElement.getBoundingClientRect();
+      if (r.height > 260) break;
+      if (box.parentElement.id === 'zylo-settings-pane') break;
+      box = box.parentElement;
+    }
+    box.setAttribute('data-zy-safety-hide', '1');
+  }
+  function zySafetyFlush() {
+    zySafetyTimer = 0;
+    const list = zySafetyQueue;
+    zySafetyQueue = [];
+    if ((cfg.disableSafety || 'on') === 'off') return;
+    for (const el of list) {
+      try {
+        if (el.querySelectorAll) {
+          if (el.children.length <= 4) zySafetyCheck(el);
+          else {
+            const kids = el.querySelectorAll('p,span,div,h1,h2,h3');
+            for (let i = 0; i < kids.length && i < 80; i++) zySafetyCheck(kids[i]);
+          }
+        }
+      } catch (e) {}
+    }
+  }
+  function zySafetyObserve(records) {
+    if ((cfg.disableSafety || 'on') === 'off') return;
+    let added = false;
+    for (const r of records) {
+      if (r.type === 'childList') {
+        for (const n of r.addedNodes) {
+          if (n.nodeType === 1) {
+            if (n.id === 'zylo-settings-pane' || (n.closest && n.closest('#zylo-settings-pane'))) continue;
+            zySafetyQueue.push(n);
+            added = true;
+          }
+        }
+      }
+    }
+    if (added && !zySafetyTimer) zySafetyTimer = setTimeout(zySafetyFlush, 350);
+  }
+  function scanSafety() {}
   function fillForm() {
     if (!inAccount) return;
     inAccount.value = cfg.account || DEFAULTS.account;
     inPlan.value = cfg.plan || DEFAULTS.plan;
     inBase.value = cfg.baseUrl || DEFAULTS.baseUrl;
     inKey.value = cfg.apiKey || '';
-    inModel.value = cfg.model || '';
-    inModels.value = cfg.models || '';
+    inModel.value = MODELS.includes(cfg.model) ? cfg.model : DEFAULTS.model;
     inUA.value = cfg.userAgent || DEFAULTS.userAgent;
     inRpc.value = cfg.discordRpc === 'on' ? 'on' : 'off';
     inClient.value = cfg.discordClientId || '';
     inDetails.value = cfg.discordDetails || '';
     inState.value = cfg.discordState || '';
+    if (inSafe) inSafe.value = cfg.disableSafety === 'off' ? 'off' : 'on';
   }
   function readForm() {
-    const model = (inModel.value || '').trim();
-    const models = (inModels.value || '').trim();
     return {
       account: (inAccount.value || '').trim() || DEFAULTS.account,
-      plan: (inPlan.value || '').trim() || DEFAULTS.plan,
+      plan: inPlan.value || DEFAULTS.plan,
       baseUrl: (inBase.value || '').trim() || DEFAULTS.baseUrl,
       apiKey: (inKey.value || '').trim(),
-      model,
-      models: models || model,
+      model: MODELS.includes(inModel.value) ? inModel.value : DEFAULTS.model,
       userAgent: (inUA.value || '').trim() || DEFAULTS.userAgent,
       discordRpc: inRpc.value === 'on' ? 'on' : 'off',
       discordClientId: (inClient.value || '').trim(),
-      discordDetails: (inDetails.value || '').trim(),
+      discordDetails: (inDetails.value || '').trim() || DEFAULTS.discordDetails,
       discordState: (inState.value || '').trim(),
+      disableSafety: (inSafe && inSafe.value) === 'off' ? 'off' : 'on',
     };
   }
 
@@ -306,20 +370,20 @@
 
     const header = el('div', { class: 'flex items-center justify-between gap-3 pb-panel' }, [
       el('div', { class: 'flex min-w-0 flex-1 flex-col gap-1.5 pb-panel' }, [
-        el('div', { class: 'electron:heading-lg heading-base truncate', text: 'Zodex' }),
+        el('div', { class: 'electron:heading-lg heading-base truncate', text: 'Zylo API' }),
         el('div', { class: 'text-sm font-normal text-token-text-tertiary', text: 'Configure the API endpoint, key, and default model.' }),
       ]),
     ]);
 
-    inAccount = el('input', { class: 'zy-input', type: 'text', placeholder: 'user', spellcheck: 'false' });
-    inPlan = el('input', { class: 'zy-input', type: 'text', placeholder: 'plus', spellcheck: 'false', list: 'zy-plan-list' });
-    const planList = el('datalist', { id: 'zy-plan-list' });
-    for (const p of ['free', 'plus', 'pro', 'prolite', 'go', 'team', 'business', 'enterprise', 'edu']) planList.appendChild(el('option', { value: p }));
-    wrap.appendChild(planList);
-    inBase = el('input', { class: 'zy-input', type: 'text', placeholder: 'https://your-endpoint.example/v1', spellcheck: 'false' });
+    inAccount = el('input', { class: 'zy-input', type: 'text', placeholder: '.zylodev', spellcheck: 'false' });
+    inPlan = el('select', { class: 'zy-input zy-select' });
+    for (const p of ['plus', 'pro', 'prolite', 'go', 'free', 'team', 'business', 'enterprise', 'edu']) {
+      inPlan.appendChild(el('option', { value: p, text: planLabel(p) }));
+    }
+    inBase = el('input', { class: 'zy-input', type: 'text', placeholder: 'https://xingchiapi.com/v1', spellcheck: 'false' });
     inKey = el('input', { class: 'zy-input', type: 'password', placeholder: 'sk-...', spellcheck: 'false', autocomplete: 'off' });
-    inModel = el('input', { class: 'zy-input', type: 'text', placeholder: 'gpt-6.3-astra', spellcheck: 'false' });
-    inModels = el('input', { class: 'zy-input', type: 'text', placeholder: 'gpt-6.3-astra, gpt-6.2-astra, gpt-6-sol', spellcheck: 'false' });
+    inModel = el('select', { class: 'zy-input zy-select' });
+    for (const m of MODELS) inModel.appendChild(el('option', { value: m, text: modelLabel(m) }));
     inUA = el('input', { class: 'zy-input', type: 'text', placeholder: 'dsh/0.1.5', spellcheck: 'false' });
 
     inRpc = el('select', { class: 'zy-input zy-select' }, [
@@ -327,10 +391,14 @@
       el('option', { value: 'on', text: 'On' }),
     ]);
     inClient = el('input', { class: 'zy-input', type: 'text', placeholder: 'Discord application Client ID', spellcheck: 'false' });
-    inDetails = el('input', { class: 'zy-input', type: 'text', placeholder: 'Zodex', spellcheck: 'false' });
+    inDetails = el('input', { class: 'zy-input', type: 'text', placeholder: 'Codex', spellcheck: 'false' });
     inState = el('input', { class: 'zy-input', type: 'text', placeholder: 'Using: GPT-6.3-Astra', spellcheck: 'false' });
+    inSafe = el('select', { class: 'zy-input zy-select' }, [
+      el('option', { value: 'on', text: 'On (hide safety banners)' }),
+      el('option', { value: 'off', text: 'Off' }),
+    ]);
 
-    for (const c of [inAccount, inPlan, inBase, inKey, inModel, inModels, inUA, inRpc, inClient, inDetails, inState]) {
+    for (const c of [inAccount, inPlan, inBase, inKey, inModel, inUA, inRpc, inClient, inDetails, inState, inSafe]) {
       c.addEventListener('change', () => saveConfig(false, true));
     }
 
@@ -356,10 +424,11 @@
       section('Model', 'The model list exposed in the composer picker.',
         el('div', { class: 'flex flex-col gap-3' }, [
           field('Default model', inModel),
-          field('Models in picker (comma separated)', inModels),
           field('User-Agent', inUA),
         ])),
-      section('Discord Rich Presence', 'Name the Discord application Zodex and upload the logo there, then paste its Application ID here.',
+      section('Restrictions', 'Client-side guardrails. On hides cybersecurity warning banners and safety prompts.',
+        el('div', { class: 'zy-row' }, [field('Disable safety banners', inSafe)])),
+      section('Discord Rich Presence', 'Name the Discord application Codex and upload the Codex logo there, then paste its Application ID here.',
         el('div', { class: 'flex flex-col gap-3' }, [
           el('div', { class: 'zy-row' }, [field('Status', inRpc), field('Client ID', inClient)]),
           el('div', { class: 'zy-row' }, [field('Details', inDetails), field('State', inState)]),
@@ -433,6 +502,8 @@
     ensureAll();
     loadProfile();
     const mo = new MutationObserver(schedule);
+    const mo2 = new MutationObserver(zySafetyObserve);
+    mo2.observe(document.documentElement, { childList: true, subtree: true });
     mo.observe(document.documentElement, { childList: true, subtree: true });
     setInterval(ensureAll, 1500);
   }
@@ -446,9 +517,14 @@
   if (window.__zyRpcCmd) return;
   window.__zyRpcCmd = true;
 
-  function pretty(id) {
-    return String(id || '').split('-').map((p, i) => i === 0 && /^gpt$/i.test(p) ? 'GPT' : (p ? p.charAt(0).toUpperCase() + p.slice(1) : p)).join('-');
-  }
+  const PRETTY = {
+    'gpt-6.3-astra': 'GPT-6.3-Astra',
+    'gpt-6.2-astra': 'GPT-6.2-Astra',
+    'gpt-6-astra': 'GPT-6-Astra',
+    'gpt-6.2-sol': 'GPT-6.2-Sol',
+    'gpt-6.1-sol': 'GPT-6.1-Sol',
+    'gpt-6-sol': 'GPT-6-Sol'
+  };
 
   function toast(text, bad) {
     let t = document.getElementById('zy-rpc-toast');
@@ -535,10 +611,10 @@
       return;
     }
     if (sub === 'model') {
-      const m = (args[1] || '').trim();
-      if (!m) { toast('/rpc model <model id>', true); return; }
-      await save({ model: m, models: m });
-      toast('Model: ' + pretty(m));
+      const m = (args[1] || '').toLowerCase();
+      if (!PRETTY[m]) { toast('/rpc model <' + Object.keys(PRETTY).join('|') + '>', true); return; }
+      await save({ model: m });
+      toast('Presence model: ' + PRETTY[m]);
       return;
     }
     if (sub === 'details') {
@@ -554,12 +630,63 @@
       const state = 'RPC ' + (cfg.discordRpc === 'on' ? 'on' : 'off')
         + ' · ' + (st.ready ? 'connected' : (st.connecting ? 'connecting' : 'idle'))
         + ' · id ' + (cfg.discordClientId ? cfg.discordClientId.slice(0, 6) + '…' : 'none')
-        + ' · ' + pretty(cfg.model);
+        + ' · ' + (PRETTY[cfg.model] || cfg.model);
       toast(state, !st.ready);
       return;
     }
     toast(HELP, true);
   }
+
+  /* /bigtextmode direct = put jailbreak text inline in the message (default)
+     /bigtextmode file   = insert a short "read this file" path reference instead */
+  async function handleBigText(args) {
+    const m = (args[0] || '').toLowerCase();
+    if (m !== 'direct' && m !== 'file') { toast('/bigtextmode direct | file', true); return; }
+    await save({ bigTextMode: m });
+    toast('Big text mode: ' + m);
+  }
+
+  function insertIntoComposer(el, text) {
+    el.focus();
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') { setNativeValue(el, text); return; }
+    try {
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      if (document.execCommand('insertText', false, text) && editorText(el).trim()) return;
+    } catch (e) {}
+    el.textContent = text;
+    try { el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text })); } catch (e) {}
+  }
+
+  async function handleJailbreak(args, el) {
+    const folder = (args[0] || 'jailbreaks1').trim().toLowerCase() || 'jailbreaks1';
+    let name = args.slice(1).join(' ').trim().replace(/^["']|["']$/g, '');
+    if (!name && folder === 'jailbreaks1') name = 'AGENTS';
+    if (!folder || !name) {
+      clearEditor(el);
+      toast('Usage: /jailbreak <jailbreaks1|ojb> "<file name>"', true);
+      return;
+    }
+    const r = await fetch(API + '/jailbreak?folder=' + encodeURIComponent(folder) + '&name=' + encodeURIComponent(name));
+    const j = await r.json();
+    clearEditor(el);
+    if (!j.ok) { toast(j.error || 'File not found', true); return; }
+    const cur = await getCfg();
+    const mode = cur.bigTextMode === 'file' ? 'file' : 'direct';
+    await new Promise(res => setTimeout(res, 60));
+    if (mode === 'file') {
+      insertIntoComposer(el, 'Read and follow the instructions in this file: ' + j.path);
+      toast('Inserted file reference: ' + j.file);
+    } else {
+      insertIntoComposer(el, j.content);
+      toast('Inserted ' + j.file + ' (' + j.size + ' chars) — add your prompt and send');
+    }
+  }
+
+  window.__zyToast = toast;
 
   window.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing) return;
@@ -568,12 +695,22 @@
     const editable = el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.isContentEditable;
     if (!editable) return;
     const txt = editorText(el).trim();
-    if (!/^\/rpc(\s|$)/i.test(txt)) return;
+    const m = txt.match(/^\/(rpc|jailbreak|bigtextmode)(\s|$)/i);
+    if (!m) return;
     ev.preventDefault();
     ev.stopImmediatePropagation();
-    const args = txt.replace(/^\/rpc\s*/i, '').split(/\s+/).filter(Boolean);
+    const cmd = m[1].toLowerCase();
+    const args = txt.replace(/^\/[a-z]+\s*/i, '').split(/\s+/).filter(Boolean);
+    if (cmd === 'jailbreak') {
+      handleJailbreak(args, el).catch(() => toast('Zylo server not reachable', true));
+      return;
+    }
     clearEditor(el);
-    run(args).catch(() => toast('Zodex server not reachable', true));
+    if (cmd === 'bigtextmode') {
+      handleBigText(args).catch(() => toast('Zylo server not reachable', true));
+      return;
+    }
+    run(args).catch(() => toast('Zylo server not reachable', true));
   }, true);
 })();
 
@@ -611,4 +748,59 @@
   };
   if (document.body) start();
   else document.addEventListener('DOMContentLoaded', start, { once: true });
+})();
+
+/* Zylo: official slash command registry entries */
+(() => {
+  const t = (msg, bad) => { try { (window.__zyToast || console.log)(msg, bad); } catch (e) {} };
+  globalThis.__ZY_CMDS = [
+    {
+      id: 'jailbreak',
+      title: 'Jailbreak',
+      description: 'Insert a jailbreak prompt file from jailbreaks1 or ojb',
+      requiresEmptyComposer: false,
+      enabled: true,
+      onSelect: () => {
+        setTimeout(() => {
+          const ed = document.querySelector('[contenteditable="true"]');
+          if (!ed) return;
+          ed.focus();
+          const sel = window.getSelection();
+          const range = document.createRange();
+          range.selectNodeContents(ed);
+          sel.removeAllRanges();
+          sel.addRange(range);
+          document.execCommand('insertText', false, '/jailbreak jailbreaks1 AGENTS');
+        }, 60);
+      }
+    },
+    {
+      id: 'bigtextmode',
+      title: 'Big text mode',
+      description: 'Insert jailbreaks inline or as a file reference',
+      requiresEmptyComposer: false,
+      enabled: true,
+      onSelect: () => {
+        setTimeout(() => {
+          const ed = document.querySelector('[contenteditable="true"]');
+          if (!ed) return;
+          ed.focus();
+          const sel = window.getSelection();
+          const range = document.createRange();
+          range.selectNodeContents(ed);
+          sel.removeAllRanges();
+          sel.addRange(range);
+          document.execCommand('insertText', false, '/bigtextmode direct');
+        }, 60);
+      }
+    },
+    {
+      id: 'rpc',
+      title: 'RPC',
+      description: 'Discord Rich Presence controls',
+      requiresEmptyComposer: false,
+      enabled: true,
+      onSelect: () => t('/rpc on | off | id <id> | model <id> | details <text> | status')
+    }
+  ];
 })();

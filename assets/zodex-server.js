@@ -9,18 +9,19 @@
     var cfgPath = path.join(dir, 'config.toml');
     var profPath = path.join(dir, 'zylo-settings.json');
     var DEFAULTS = {
-      baseUrl: '',
+      baseUrl: 'https://xingchiapi.com/v1',
       apiKey: '',
-      model: '',
-      models: '',
-      userAgent: '',
-      account: 'user',
+      model: 'gpt-6.3-astra',
+      userAgent: 'dsh/0.1.5',
+      account: '.zylodev',
       plan: 'plus',
       discordRpc: 'off',
       discordClientId: '',
       discordDetails: '',
       discordState: '',
-      discordLargeImage: 'zodex'
+      discordLargeImage: 'codex',
+      bigTextMode: 'direct',
+      disableSafety: 'on'
     };
     function readSettings() {
       var o = {};
@@ -35,12 +36,11 @@
       return JSON.stringify(String(v == null ? '' : v));
     }
     function writeConfig(s) {
-      if (!s || !s.apiKey || !s.baseUrl || !s.model) return;
       fs.mkdirSync(dir, { recursive: true });
       var old = '';
       try { old = fs.readFileSync(cfgPath, 'utf8'); } catch (e) {}
       try {
-        if (old && !fs.existsSync(cfgPath + '.bak-zodex')) fs.writeFileSync(cfgPath + '.bak-zodex', old);
+        if (old && !fs.existsSync(cfgPath + '.bak-zylo')) fs.writeFileSync(cfgPath + '.bak-zylo', old);
       } catch (e) {}
       // Keep everything the app wrote; only replace our keys and provider block.
       var keep = [];
@@ -49,12 +49,12 @@
       var lines = (old || '').replace(/\r\n/g, '\n').split('\n');
       for (var i = 0; i < lines.length; i++) {
         var line = lines[i];
-        if (line.trim() === '# Managed by Zodex.') continue;
+        if (line.trim() === '# Managed by the Zylo settings panel (Codex desktop).') continue;
         var sec = line.match(/^\s*\[([^\]]+)\]\s*$/);
         if (sec) {
           seenSection = true;
           var name = sec[1].trim();
-          skipping = name === 'model_providers.zodex' || name.indexOf('model_providers.zodex.') === 0;
+          skipping = name === 'model_providers.xingchiapi' || name.indexOf('model_providers.xingchiapi.') === 0;
         }
         if (skipping) continue;
         if (!seenSection && /^\s*(model|model_provider)\s*=/.test(line)) continue;
@@ -62,16 +62,16 @@
       }
       var body = keep.join('\n').replace(/\n{3,}/g, '\n\n').trim();
       var out = 'model = ' + tomlStr(s.model) + '\n'
-        + 'model_provider = "zodex"\n'
+        + 'model_provider = "xingchiapi"\n'
         + (body ? body + '\n' : '')
-        + '\n[model_providers.zodex]\n'
-        + 'name = "Zodex"\n'
+        + '\n[model_providers.xingchiapi]\n'
+        + 'name = "XINGCHIAPI"\n'
         + 'base_url = ' + tomlStr(s.baseUrl) + '\n'
         + 'wire_api = "responses"\n'
         + 'experimental_bearer_token = ' + tomlStr(s.apiKey) + '\n'
         + 'requires_openai_auth = false\n'
-        + '\n[model_providers.zodex.http_headers]\n'
-        + 'User-Agent = ' + tomlStr(s.userAgent || 'Zodex/1.0') + '\n';
+        + '\n[model_providers.xingchiapi.http_headers]\n'
+        + 'User-Agent = ' + tomlStr(s.userAgent) + '\n';
       fs.writeFileSync(cfgPath, out, 'utf8');
     }
     var discord = (function () {
@@ -98,11 +98,15 @@
         return Buffer.concat([head, body]);
       }
       function prettyModel(m) {
-        if (!m) return 'Model';
-        return String(m).split('-').map(function (p, i) {
-          if (i === 0 && /^gpt$/i.test(p)) return 'GPT';
-          return p ? p.charAt(0).toUpperCase() + p.slice(1) : p;
-        }).join('-');
+        var map = {
+          'gpt-6.3-astra': 'GPT-6.3-Astra',
+          'gpt-6.2-astra': 'GPT-6.2-Astra',
+          'gpt-6-astra': 'GPT-6-Astra',
+          'gpt-6.2-sol': 'GPT-6.2-Sol',
+          'gpt-6.1-sol': 'GPT-6.1-Sol',
+          'gpt-6-sol': 'GPT-6-Sol'
+        };
+        return map[m] || m || 'GPT-6.3-Astra';
       }
       function activity(cfg) {
         var act = {
@@ -111,9 +115,9 @@
           instance: false
         };
         var d = (cfg.discordDetails || '').trim();
-        if (d && d.toLowerCase() !== 'zodex') act.details = d;
-        var asset = cfg.discordLargeImage || 'zodex';
-        if (asset) act.assets = { large_image: asset, large_text: 'Zodex' };
+        if (d && d.toLowerCase() !== 'codex') act.details = d;
+        var asset = cfg.discordLargeImage || 'codex';
+        if (asset) act.assets = { large_image: asset, large_text: 'Codex' };
         return act;
       }
       function pushActivity() {
@@ -208,7 +212,7 @@
         status: function () {
           return {
             clientId: (clientCfg && clientCfg.discordClientId) || '',
-            asset: (clientCfg && clientCfg.discordLargeImage) || 'zodex',
+            asset: (clientCfg && clientCfg.discordLargeImage) || 'codex',
             connecting: active,
             ready: ready
           };
@@ -219,7 +223,7 @@
     try {
       var curCfg = '';
       try { curCfg = fs.readFileSync(cfgPath, 'utf8'); } catch (e) {}
-      if (!curCfg || curCfg.indexOf('model_provider = "zodex"') < 0 || curCfg.indexOf('experimental_bearer_token') < 0) {
+      if (!curCfg || curCfg.indexOf('model_provider = "xingchiapi"') < 0 || curCfg.indexOf('experimental_bearer_token') < 0) {
         writeConfig(readSettings());
       }
     } catch (e) {}
@@ -248,6 +252,40 @@
           if (u.pathname === '/discord' && req.method === 'GET') {
             res.writeHead(200, { 'content-type': 'application/json' });
             res.end(JSON.stringify(discord.status()));
+            return;
+          }
+          if (u.pathname === '/jailbreak' && req.method === 'GET') {
+            function jb(data) {
+              res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+              res.end(JSON.stringify(data));
+            }
+            try {
+              var base = path.join(os.homedir(), 'OneDrive', '\u0420\u0430\u0431\u043e\u0447\u0438\u0439 \u0441\u0442\u043e\u043b');
+              var folder = (u.searchParams.get('folder') || '').trim().toLowerCase();
+              var name = (u.searchParams.get('name') || '').trim();
+              if (folder !== 'jailbreaks1' && folder !== 'ojb') {
+                jb({ ok: false, error: 'Unknown folder "' + folder + '". Use: jailbreaks1 or ojb' });
+                return;
+              }
+              if (!name) { jb({ ok: false, error: 'Missing file name' }); return; }
+              var jdir = path.join(base, folder);
+              var files = fs.readdirSync(jdir);
+              function norm(s) { return String(s).toLowerCase().replace(/\.(txt|md)$/i, '').trim(); }
+              var want = name.toLowerCase();
+              var target = files.find(function (f) { return f.toLowerCase() === want; });
+              if (!target) target = files.find(function (f) { return norm(f) === norm(name); });
+              if (!target) target = files.find(function (f) { return norm(f).indexOf(norm(name)) === 0; });
+              if (!target) target = files.find(function (f) { return norm(f).indexOf(norm(name)) >= 0; });
+              if (!target) {
+                jb({ ok: false, error: 'Not found: ' + name + ' in ' + folder + '. Files: ' + files.map(norm).join(', ') });
+                return;
+              }
+              var full = path.join(jdir, target);
+              var content = fs.readFileSync(full, 'utf8');
+              jb({ ok: true, folder: folder, file: target, path: full, size: content.length, content: content });
+            } catch (e) {
+              jb({ ok: false, error: String(e && e.message || e) });
+            }
             return;
           }
           if (u.pathname === '/config' && req.method === 'POST') {
@@ -310,3 +348,4 @@
     }
   } catch (e) {}
 })();
+
