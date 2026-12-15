@@ -22,16 +22,15 @@ namespace ZodexSetup
         private bool wantLaunchAfterInstall = true;
         private string lastError = "";
         private string targetFolder = "";
+        private bool desktopShortcutCreated;
 
         private CheckBox acceptBox;
         private TextBox folderBox;
-        private CheckBox desktopBox;
-        private CheckBox launchBoxConfirm;
+        private CheckBox desktopBoxFinish;
         private CheckBox launchBoxFinish;
         private Label folderStatus;
         private Label confirmFolder;
-        private Label confirmShortcut;
-        private TextBox logBox;
+        private Label statusLabel;
         private ProgressBar progressBar;
         private Label progressLabel;
 
@@ -51,13 +50,11 @@ namespace ZodexSetup
         {
             acceptBox = null;
             folderBox = null;
-            desktopBox = null;
-            launchBoxConfirm = null;
+            desktopBoxFinish = null;
             launchBoxFinish = null;
             folderStatus = null;
             confirmFolder = null;
-            confirmShortcut = null;
-            logBox = null;
+            statusLabel = null;
             progressBar = null;
             progressLabel = null;
         }
@@ -66,25 +63,40 @@ namespace ZodexSetup
         {
             step = s;
             ClearContent();
-            Busy = (s == 3);
+            Busy = (s == 4);
 
             if (s == 0)
             {
                 ResetStep("Welcome to the Zodex Desktop Setup Wizard");
-                AddLabel("This wizard will install the standalone Zodex Desktop " + SetupEngine.Version + " application on your computer.",
-                    18, 72, 342, 34, WizardTheme.BodyFont, WizardTheme.BodyText);
-                AddLabel("It installs a full Codex Desktop copy with BYOK:",
-                    18, 110, 342, 18, WizardTheme.BoldFont, WizardTheme.BodyText);
-                AddLabel("\u2022 Full standalone Codex Desktop copy (BYOK, any compatible endpoint)\r\n"
-                    + "\u2022 Zylo API tab inside Settings (XINGCHIAPI is the default provider)\r\n"
-                    + "\u2022 GPT-only models, Discord RPC, slash commands, bundled jailbreaks\r\n"
-                    + "\u2022 Isolated ~/.zodex data folder - never touches ~/.codex",
-                    26, 128, 334, 76, WizardTheme.BodyFont, WizardTheme.BodyText);
-                AddLabel("WARNING: Jailbreaking XINGCHIAPI leads to an instant permanent account ban. Switch to another provider before using /jailbreak prompts.",
-                    18, 208, 342, 40, WizardTheme.BoldFont, WizardTheme.Danger);
+                AddLabel("This wizard will install Zodex Desktop " + SetupEngine.Version + " on your computer.",
+                    18, 76, 342, 34, WizardTheme.BodyFont, WizardTheme.BodyText);
+                SetButtons(true, false, "Next >", true, true, true, true);
+                SetHint("To continue, click Next.");
+            }
+            else if (s == 1)
+            {
+                ResetStep("Terms of Use & Rules");
+                TextBox terms = new TextBox();
+                terms.Bounds = new Rectangle(18, 74, 342, 150);
+                terms.Multiline = true;
+                terms.ReadOnly = true;
+                terms.ScrollBars = ScrollBars.Vertical;
+                terms.WordWrap = true;
+                terms.TabStop = false;
+                terms.BackColor = Color.White;
+                terms.ForeColor = Color.Black;
+                terms.BorderStyle = BorderStyle.Fixed3D;
+                terms.Font = WizardTheme.BodyFont;
+                terms.Text = "TERMS OF USE, RULES & LEGAL NOTICE\r\n\r\n"
+                    + "1. Unofficial project. Zodex is an independent customization and is not affiliated with, sponsored or endorsed by OpenAI, XINGCHIAPI or Discord.\r\n\r\n"
+                    + "2. Licensed copy. You must own a lawfully licensed copy of Codex Desktop and use Zodex only in compliance with applicable laws and third-party terms.\r\n\r\n"
+                    + "3. No warranty. Zodex is provided \"AS IS\", without warranty of any kind. You use it at your own risk and agree to indemnify and hold harmless the authors from any claims or damages.\r\n\r\n"
+                    + "4. Acceptable use. Do not use Zodex for unlawful or harmful activity. Using /jailbreak on XINGCHIAPI causes an immediate permanent account ban - switch to another provider for such testing.\r\n\r\n"
+                    + "5. Full terms. See LEGAL.md and LICENSE in the repository. This is not legal advice.";
+                ContentPanel.Controls.Add(terms);
 
-                acceptBox = AddCheckBox("I own a licensed copy of Codex Desktop and accept the Legal Notice (LEGAL.md): Zodex is an unofficial standalone copy, not affiliated with OpenAI, XINGCHIAPI or Discord, and I will use it lawfully.",
-                    18, 248, 342, 64);
+                acceptBox = AddCheckBox("I accept the Terms of Use, Rules and Legal Notice (LEGAL.md).",
+                    18, 234, 342, 24);
                 acceptBox.Checked = accepted;
                 acceptBox.CheckedChanged += delegate
                 {
@@ -92,25 +104,23 @@ namespace ZodexSetup
                     NextButton.Enabled = accepted;
                     AcceptButton = accepted ? NextButton : null;
                 };
-                SetButtons(true, false, "Next >", accepted, true, true, true);
+                SetButtons(true, true, "Next >", accepted, true, true, true);
                 SetHint("To continue, click Next.");
                 AcceptButton = accepted ? NextButton : null;
             }
-            else if (s == 1)
+            else if (s == 2)
             {
                 ResetStep("Choose Install Location");
-                AddLabel("Select the folder where Zodex Desktop will be installed.",
-                    18, 72, 342, 18, WizardTheme.BodyFont, WizardTheme.BodyText);
-                AddLabel("Destination folder:", 18, 100, 342, 18, WizardTheme.BoldFont, WizardTheme.BodyText);
+                AddLabel("Destination folder:", 18, 78, 342, 18, WizardTheme.BoldFont, WizardTheme.BodyText);
 
                 folderBox = new TextBox();
-                folderBox.Bounds = new Rectangle(18, 120, 262, 24);
+                folderBox.Bounds = new Rectangle(18, 100, 262, 24);
                 folderBox.Font = new Font("Tahoma", 9F);
                 folderBox.Text = string.IsNullOrEmpty(targetFolder) ? DefaultInstallDir() : targetFolder;
                 folderBox.TextChanged += delegate { if (folderStatus != null) folderStatus.Text = ""; };
                 ContentPanel.Controls.Add(folderBox);
 
-                Button browse = AddButton("Browse...", 288, 119, 72, 26);
+                Button browse = AddButton("Browse...", 288, 99, 72, 26);
                 browse.Click += delegate
                 {
                     using (FolderBrowserDialog dlg = new FolderBrowserDialog())
@@ -122,17 +132,7 @@ namespace ZodexSetup
                     }
                 };
 
-                desktopBox = AddCheckBox("Create a desktop shortcut", 18, 156, 342, 22);
-                desktopBox.Checked = wantDesktopShortcut;
-                desktopBox.CheckedChanged += delegate { wantDesktopShortcut = desktopBox.Checked; };
-
-                launchBoxConfirm = AddCheckBox("Launch Zodex after installation", 18, 180, 342, 22);
-                launchBoxConfirm.Checked = wantLaunchAfterInstall;
-                launchBoxConfirm.CheckedChanged += delegate { wantLaunchAfterInstall = launchBoxConfirm.Checked; };
-
-                folderStatus = AddLabel("", 18, 210, 342, 36, WizardTheme.BoldFont, WizardTheme.ClassicBlue);
-                AddLabel("Zodex is portable: everything is installed into the folder above and a Start Menu shortcut is created. Approximate disk space required: 1.55 GB.",
-                    18, 252, 342, 56, WizardTheme.BodyFont, WizardTheme.Muted);
+                folderStatus = AddLabel("", 18, 138, 342, 34, WizardTheme.BoldFont, WizardTheme.BodyText);
 
                 SetButtons(true, true, "Next >", true, true, true, true);
                 SetHint("To continue, click Next.");
@@ -141,30 +141,18 @@ namespace ZodexSetup
                     folderBox.SelectionStart = folderBox.Text.Length;
                 }
             }
-            else if (s == 2)
-            {
-                ResetStep("Ready to Install");
-                AddLabel("Click Install to begin installing Zodex Desktop " + SetupEngine.Version + ".",
-                    18, 74, 342, 34, WizardTheme.HeadingFont, WizardTheme.BodyText);
-                confirmFolder = AddLabel("Destination folder: " + targetFolder, 18, 112, 342, 40, WizardTheme.BodyFont, WizardTheme.BodyText);
-                confirmShortcut = AddLabel("Shortcuts: Start Menu" + (wantDesktopShortcut ? " + Desktop" : ""),
-                    18, 152, 342, 20, WizardTheme.BodyFont, WizardTheme.BodyText);
-                AddLabel("Components:\r\n"
-                    + "\u2022 Full standalone Codex Desktop copy with BYOK\r\n"
-                    + "\u2022 Zylo API tab inside Settings + GPT-only models\r\n"
-                    + "\u2022 Discord RPC, slash commands, bundled jailbreaks\r\n"
-                    + "Zylo API is just the name of a tab inside Settings - not the Settings page, and not an API service or provider.",
-                    18, 174, 342, 94, WizardTheme.BodyFont, WizardTheme.BodyText);
-                AddLabel("WARNING: Jailbreaking XINGCHIAPI leads to an instant permanent account ban. Use another provider for /jailbreak prompts.",
-                    18, 272, 342, 40, WizardTheme.BoldFont, WizardTheme.Danger);
-                SetButtons(true, true, "Install", true, true, true, true);
-                SetHint("Click Install to start the installation.");
-            }
             else if (s == 3)
             {
+                ResetStep("Ready to Install");
+                confirmFolder = AddLabel("Destination folder: " + targetFolder, 18, 78, 342, 44, WizardTheme.BodyFont, WizardTheme.BodyText);
+                SetButtons(true, true, "Install", true, true, true, true);
+                SetHint("To continue, click Install.");
+            }
+            else if (s == 4)
+            {
                 ResetStep("Installing Zodex Desktop");
-                progressLabel = AddLabel("Extracting files to " + targetFolder + " ...",
-                    18, 74, 342, 30, WizardTheme.BoldFont, WizardTheme.BodyText);
+                progressLabel = AddLabel("Installing Zodex Desktop " + SetupEngine.Version + "...",
+                    18, 78, 342, 20, WizardTheme.BoldFont, WizardTheme.BodyText);
 
                 progressBar = new ProgressBar();
                 progressBar.Bounds = new Rectangle(18, 108, 342, 18);
@@ -173,42 +161,39 @@ namespace ZodexSetup
                 progressBar.Maximum = 100;
                 ContentPanel.Controls.Add(progressBar);
 
-                logBox = new TextBox();
-                logBox.Bounds = new Rectangle(18, 136, 342, 168);
-                logBox.Multiline = true;
-                logBox.ReadOnly = true;
-                logBox.ScrollBars = ScrollBars.Vertical;
-                logBox.BackColor = Color.FromArgb(12, 20, 48);
-                logBox.ForeColor = Color.FromArgb(220, 232, 255);
-                logBox.Font = WizardTheme.MonoFont;
-                logBox.BorderStyle = BorderStyle.Fixed3D;
-                ContentPanel.Controls.Add(logBox);
+                statusLabel = AddLabel("Extracting files...", 18, 138, 342, 96, WizardTheme.BodyFont, WizardTheme.BodyText);
 
                 SetButtons(true, false, "Next >", false, true, true, false);
                 SetHint("");
                 StartInstall();
             }
-            else if (s == 4)
+            else if (s == 5)
             {
                 if (installed)
                 {
                     ResetStep("Completing the Zodex Desktop Setup Wizard");
                     AddLabel("Zodex Desktop has been installed successfully.",
-                        18, 74, 342, 24, WizardTheme.HeadingFont, WizardTheme.Success);
-                    AddLabel("Installed to: " + targetFolder + "\r\n\r\nOpen Zodex Desktop and go to Settings -> Zylo API. Paste your API key (XINGCHIAPI is the default), tick the GPT models you want, then click Save.\r\nZodex keeps its settings in ~/.zodex, separate from any Codex install.",
-                        18, 102, 342, 124, WizardTheme.BodyFont, WizardTheme.BodyText);
-                    launchBoxFinish = AddCheckBox("Launch Zodex Desktop now", 18, 232, 342, 22);
+                        18, 76, 342, 20, WizardTheme.HeadingFont, WizardTheme.BodyText);
+                    AddLabel("Installed to: " + targetFolder,
+                        18, 100, 342, 36, WizardTheme.BodyFont, WizardTheme.BodyText);
+                    AddLabel("Configure it in Settings -> Zylo API.",
+                        18, 138, 342, 18, WizardTheme.BodyFont, WizardTheme.BodyText);
+
+                    desktopBoxFinish = AddCheckBox("Create a desktop shortcut", 18, 164, 342, 24);
+                    desktopBoxFinish.Checked = wantDesktopShortcut;
+                    desktopBoxFinish.CheckedChanged += delegate { wantDesktopShortcut = desktopBoxFinish.Checked; };
+
+                    launchBoxFinish = AddCheckBox("Launch Zodex Desktop now", 18, 192, 342, 24);
                     launchBoxFinish.Checked = wantLaunchAfterInstall;
-                    AddLabel("Reminder: never use /jailbreak prompts on XINGCHIAPI - it causes an instant permanent account ban. Switch to another provider first.",
-                        18, 262, 342, 44, WizardTheme.BoldFont, WizardTheme.Danger);
+                    launchBoxFinish.CheckedChanged += delegate { wantLaunchAfterInstall = launchBoxFinish.Checked; };
                 }
                 else
                 {
                     ResetStep("Setup Failed");
                     AddLabel("Zodex Desktop could not be installed.",
-                        18, 74, 342, 24, WizardTheme.HeadingFont, WizardTheme.Danger);
-                    AddLabel(lastError + "\r\n\r\nClose any running Codex/Zodex window and try again, or choose a different folder.",
-                        18, 108, 342, 150, WizardTheme.BodyFont, WizardTheme.BodyText);
+                        18, 76, 342, 24, WizardTheme.HeadingFont, WizardTheme.BodyText);
+                    AddLabel(lastError + "\r\n\r\nClose any running Zodex window and try again, or choose a different folder.",
+                        18, 112, 342, 150, WizardTheme.BodyFont, WizardTheme.BodyText);
                 }
                 SetButtons(false, false, "Finish", true, true, false, false);
                 SetHint("Click Finish to exit the wizard.");
@@ -219,21 +204,25 @@ namespace ZodexSetup
         {
             if (step == 0)
             {
-                if (acceptBox != null && acceptBox.Checked)
-                {
-                    accepted = true;
-                    ShowStep(1);
-                }
+                ShowStep(1);
             }
             else if (step == 1)
             {
-                if (ValidateFolder()) ShowStep(2);
+                if (acceptBox != null && acceptBox.Checked)
+                {
+                    accepted = true;
+                    ShowStep(2);
+                }
             }
             else if (step == 2)
             {
-                ShowStep(3);
+                if (ValidateFolder()) ShowStep(3);
             }
-            else if (step == 4)
+            else if (step == 3)
+            {
+                ShowStep(4);
+            }
+            else if (step == 5)
             {
                 FinishAndClose();
             }
@@ -243,6 +232,7 @@ namespace ZodexSetup
         {
             if (step == 1) ShowStep(0);
             else if (step == 2) ShowStep(1);
+            else if (step == 3) ShowStep(2);
         }
 
         private bool ValidateFolder()
@@ -256,13 +246,12 @@ namespace ZodexSetup
                 if (full.TrimEnd('\\', '/').Length <= root.TrimEnd('\\', '/').Length)
                     throw new Exception("Choose a folder on a drive, not the drive root.");
                 targetFolder = full;
-                folderStatus.ForeColor = WizardTheme.ClassicBlue;
                 folderStatus.Text = "";
                 return true;
             }
             catch (Exception ex)
             {
-                folderStatus.ForeColor = WizardTheme.Danger;
+                folderStatus.ForeColor = WizardTheme.BodyText;
                 folderStatus.Text = ex.Message;
                 return false;
             }
@@ -272,34 +261,31 @@ namespace ZodexSetup
         {
             if (IsDisposed) return;
             if (InvokeRequired) { try { BeginInvoke(new Action<string>(Log), msg); } catch { } return; }
-            if (logBox == null || logBox.IsDisposed) return;
-            logBox.AppendText(msg + "\r\n");
-            logBox.SelectionStart = logBox.TextLength;
-            logBox.ScrollToCaret();
+            if (statusLabel == null || statusLabel.IsDisposed) return;
+            if (msg.StartsWith("ERROR:")) statusLabel.Text = msg;
         }
 
         private void SetProgress(int percent)
         {
             if (IsDisposed) return;
             if (InvokeRequired) { try { BeginInvoke(new Action<int>(SetProgress), percent); } catch { } return; }
+            if (percent < 0) percent = 0;
+            if (percent > 100) percent = 100;
             if (progressBar != null && !progressBar.IsDisposed)
-            {
-                if (percent < 0) percent = 0;
-                if (percent > 100) percent = 100;
                 progressBar.Value = percent;
-            }
+            if (progressLabel != null && !progressLabel.IsDisposed)
+                progressLabel.Text = "Installing Zodex Desktop " + SetupEngine.Version + "... " + percent + "%";
         }
 
         private void StartInstall()
         {
-            bool desktop = wantDesktopShortcut;
             string folder = targetFolder;
             Thread t = new Thread(delegate()
             {
                 bool ok = false;
                 try
                 {
-                    SetupEngine.Install(folder, Log, SetProgress, desktop);
+                    SetupEngine.Install(folder, Log, SetProgress, false);
                     ok = true;
                 }
                 catch (Exception ex)
@@ -317,24 +303,45 @@ namespace ZodexSetup
         {
             if (IsDisposed) return;
             installed = ok;
-            ShowStep(4);
+            ShowStep(5);
+        }
+
+        private void EnsureDesktopShortcut()
+        {
+            if (!installed || !wantDesktopShortcut || desktopShortcutCreated) return;
+            try
+            {
+                SetupEngine.CreateDesktopShortcut(targetFolder);
+                desktopShortcutCreated = true;
+            }
+            catch { }
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            base.OnFormClosing(e);
+            if (!e.Cancel && !Busy) EnsureDesktopShortcut();
         }
 
         private void FinishAndClose()
         {
-            if (installed && launchBoxFinish != null && launchBoxFinish.Checked)
+            if (installed)
             {
-                try
+                EnsureDesktopShortcut();
+                if (launchBoxFinish != null && launchBoxFinish.Checked)
                 {
-                    string exe = Path.Combine(targetFolder, "Codex.exe");
-                    if (File.Exists(exe))
+                    try
                     {
-                        ProcessStartInfo psi = new ProcessStartInfo(exe);
-                        psi.WorkingDirectory = targetFolder;
-                        Process.Start(psi);
+                        string exe = Path.Combine(targetFolder, "Codex.exe");
+                        if (File.Exists(exe))
+                        {
+                            ProcessStartInfo psi = new ProcessStartInfo(exe);
+                            psi.WorkingDirectory = targetFolder;
+                            Process.Start(psi);
+                        }
                     }
+                    catch { }
                 }
-                catch { }
             }
             Close();
         }

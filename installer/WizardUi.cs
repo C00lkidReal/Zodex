@@ -194,7 +194,7 @@ namespace ZodexWizard
 
         protected CheckBox AddCheckBox(string text, int x, int y, int w, int h)
         {
-            CheckBox c = new CheckBox();
+            CheckBox c = new WizardCheckBox();
             c.Text = text;
             c.Bounds = new Rectangle(x, y, w, h);
             c.Font = WizardTheme.BodyFont;
@@ -327,5 +327,73 @@ namespace ZodexWizard
             using (Pen edge = new Pen(Color.FromArgb(70, 90, 150)))
                 g.DrawLine(edge, rect.Width - 1, 0, rect.Width - 1, rect.Height);
         }
+    }
+
+    // Classic-layout checkbox with a normal, clearly visible 16px tick box.
+    internal sealed class WizardCheckBox : CheckBox
+    {
+        public WizardCheckBox()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Font = WizardTheme.BodyFont;
+            ForeColor = Color.Black;
+            BackColor = Color.Transparent;
+            UseMnemonic = false;
+            Cursor = Cursors.Default;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            Color bg = Parent != null ? Parent.BackColor : SystemColors.Window;
+            g.Clear(bg);
+
+            const int box = 16;
+            int boxY = (Height - box) / 2;
+            Rectangle r = new Rectangle(1, boxY, box, box);
+
+            using (SolidBrush fill = new SolidBrush(Enabled ? Color.White : Color.FromArgb(242, 242, 242)))
+                g.FillRectangle(fill, r);
+            using (Pen border = new Pen(Enabled ? Color.FromArgb(80, 80, 80) : Color.FromArgb(165, 165, 165), 1.2F))
+                g.DrawRectangle(border, r.X, r.Y, r.Width - 1, r.Height - 1);
+
+            if (Checked)
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (Pen check = new Pen(Enabled ? Color.FromArgb(20, 20, 20) : Color.FromArgb(125, 125, 125), 2.2F))
+                {
+                    check.StartCap = LineCap.Round;
+                    check.EndCap = LineCap.Round;
+                    check.LineJoin = LineJoin.Round;
+                    g.DrawLines(check, new Point[] {
+                        new Point(r.X + 3, r.Y + 8),
+                        new Point(r.X + 6, r.Y + 11),
+                        new Point(r.X + 12, r.Y + 4)
+                    });
+                }
+                g.SmoothingMode = SmoothingMode.Default;
+            }
+
+            Rectangle textRect = new Rectangle(r.Right + 4, 0, Width - r.Right - 4, Height);
+            TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
+                                    TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak;
+            TextRenderer.DrawText(g, Text, Font, textRect,
+                Enabled ? ForeColor : SystemColors.GrayText, flags);
+            if (Focused)
+            {
+                Size sz = TextRenderer.MeasureText(g, Text, Font,
+                    new Size(textRect.Width, Height), flags);
+                Rectangle focus = new Rectangle(textRect.X, (Height - sz.Height) / 2, sz.Width, sz.Height);
+                ControlPaint.DrawFocusRectangle(g, focus, ForeColor, bg);
+            }
+        }
+
+        protected override void OnCheckedChanged(EventArgs e) { base.OnCheckedChanged(e); Invalidate(); }
+        protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+        protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Invalidate(); }
+        protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); Invalidate(); }
     }
 }

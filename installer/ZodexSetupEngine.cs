@@ -83,14 +83,21 @@ namespace ZodexSetup
             {
                 try
                 {
-                    string desktop = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Zodex Desktop.lnk");
-                    CreateShortcut(desktop, exe, dest, exe, "Zodex Desktop");
+                    CreateDesktopShortcut(dest);
                     log("Created desktop shortcut");
                 }
                 catch (Exception ex) { log("Note: desktop shortcut skipped: " + ex.Message); }
             }
             progress(100);
             log("Zodex Desktop v" + Version + " installed successfully.");
+        }
+
+        public static void CreateDesktopShortcut(string target)
+        {
+            string dest = Path.GetFullPath(target.Trim().Trim('"'));
+            string exe = Path.Combine(dest, "Codex.exe");
+            string desktop = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Zodex Desktop.lnk");
+            CreateShortcut(desktop, exe, dest, exe, "Zodex Desktop");
         }
 
         private static void CreateShortcut(string lnkPath, string targetPath, string workDir, string iconPath, string desc)
