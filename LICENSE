@@ -2,6 +2,15 @@ MIT License
 
 Copyright (c) 2026 Zodex contributors
 
+Scope note: This license applies only to original Zodex code and assets in
+this repository (for example the settings UI, local bridge, model filter,
+patcher, installer, and integration scripts). It does not apply to Codex
+desktop, OpenAI software, or any third-party components bundled with the
+ready-to-run application archive, which remain under the licenses and terms
+of their respective owners. The Project is provided for personal, educational
+and research use; see LEGAL.md for the full Legal Notice, Terms of Use and
+liability limitations, and read it before downloading or using Zodex.
+
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights

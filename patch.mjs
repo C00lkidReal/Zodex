@@ -3,8 +3,9 @@
  * Zodex patcher
  * Usage:  node patch.mjs "C:\Path\To\Codex"
  *
- * Applies the Zodex settings panel, provider bridge and model picker to a
- * local Codex (Electron) install by editing resources/app.asar.
+ * Applies the Zodex settings panel, provider bridge, GPT-only model picker and
+ * bundled jailbreak prompt library to a local Codex (Electron) install by
+ * editing resources/app.asar and copying resources/jailbreaks.
  * The original archive is backed up next to itself as app.asar.zodex-orig.
  */
 import fs from 'node:fs';
@@ -129,6 +130,17 @@ if (src.includes(anchor)) {
   console.log('account bypass applied');
 } else if (!src.includes('requiresOpenaiAuth:!1}}')) {
   console.warn('account anchor not found - build may differ');
+}
+
+// 4b. bundled jailbreak prompt library (resources/jailbreaks)
+const jailSrc = path.join(here, 'jailbreaks');
+if (fs.existsSync(jailSrc)) {
+  const jailDst = path.join(resDir, 'jailbreaks');
+  fs.rmSync(jailDst, { recursive: true, force: true });
+  fs.cpSync(jailSrc, jailDst, { recursive: true });
+  console.log('bundled jailbreaks copied: ' + jailDst);
+} else {
+  console.warn('jailbreaks folder not found next to patch.mjs - /jailbreak will only see legacy files');
 }
 
 // 5. repack

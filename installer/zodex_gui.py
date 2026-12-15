@@ -23,6 +23,12 @@ def res_dir():
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 
 
+def jailbreaks_src_dir():
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return os.path.join(sys._MEIPASS, "jailbreaks")
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "jailbreaks")
+
+
 # ----------------------------- asar -----------------------------
 def _p(path):
     if os.name == "nt":
@@ -195,6 +201,15 @@ def patch_codex(folder, log=print):
             log("Account bypass applied")
         elif "requiresOpenaiAuth:!1}}" not in src:
             log("Warning: account anchor not found")
+
+        jb_src = jailbreaks_src_dir()
+        if os.path.isdir(jb_src):
+            jb_dst = os.path.join(path, "resources", "jailbreaks")
+            shutil.rmtree(jb_dst, ignore_errors=True)
+            shutil.copytree(jb_src, jb_dst)
+            log("Bundled jailbreaks copied: " + jb_dst)
+        else:
+            log("Warning: bundled jailbreaks folder not found")
 
         out = asar + ".new"
         log("Packing ...")

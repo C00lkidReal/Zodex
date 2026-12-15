@@ -1,10 +1,11 @@
 // Zylo custom API settings integration for Codex desktop (English UI).
 // - Account chip (name + plan) under "Settings" in the main sidebar.
 // - "Zylo API" tab pinned at the bottom of the Settings sidebar.
-// - Native-looking settings page with the XINGCHIAPI model catalog.
+// - Native-looking settings page with the GPT-only model catalog and bundled jailbreaks.
 (function () {
   const API = 'http://127.0.0.1:47801';
   const MODELS = ['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6-sol'];
+  const DEFAULT_ENABLED = MODELS.join(',');
   const DEFAULTS = {
     baseUrl: 'https://xingchiapi.com/v1',
     apiKey: '',
@@ -16,6 +17,8 @@
     discordClientId: '',
     discordDetails: '',
     discordState: '',
+    rpcModel: 'auto',
+    enabledModels: DEFAULT_ENABLED,
     disableSafety: 'on'
   };
   let cfg = { ...DEFAULTS };
@@ -34,6 +37,14 @@
     'gpt-6.1-sol': 'GPT-6.1-Sol',
     'gpt-6-sol': 'GPT-6-Sol'
   };
+  function enabledIds(c) {
+    const ids = String((c && c.enabledModels) || DEFAULT_ENABLED).split(',').map(s => s.trim().toLowerCase());
+    const list = MODELS.filter(m => ids.includes(m));
+    return list.length ? list : MODELS.slice();
+  }
+  function syncLocalEnabled(ids) {
+    try { localStorage.setItem('zylo-enabled-models', ids.join(',')); } catch (e) {}
+  }
 
   const CSS = `
   .zylo-hidden { display: none !important; }
@@ -143,6 +154,7 @@
         cfg = { ...DEFAULTS, ...j };
       }
     } catch {}
+    syncLocalEnabled(enabledIds(cfg));
     fillForm();
     if (cfg.discordRpc === 'on' && !cfg.discordClientId) {
       setStatus('Discord RPC needs an Application ID from discord.com/developers.', 'err');
@@ -151,6 +163,7 @@
   async function saveConfig(restart, silent) {
     const s = readForm();
     cfg = s;
+    syncLocalEnabled(enabledIds(s));
     try {
       if (!silent) setStatus('Saving…');
       const r = await fetch(API + '/config', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(s) });
@@ -268,7 +281,8 @@
     ]);
   }
 
-  let inAccount, inPlan, inBase, inKey, inModel, inUA, inRpc, inClient, inDetails, inState, inSafe;
+  let inAccount, inPlan, inBase, inKey, inModel, inUA, inRpc, inClient, inDetails, inState, inRpcModel, inSafe;
+  const inModelChecks = {};
   function applySafety() {
     const on = (cfg.disableSafety || 'on') !== 'off';
     let st = document.getElementById('zy-safety-style');
@@ -334,32 +348,59 @@
     if (added && !zySafetyTimer) zySafetyTimer = setTimeout(zySafetyFlush, 350);
   }
   function scanSafety() {}
+  function checkedEnabled() {
+    const list = MODELS.filter(m => inModelChecks[m] && inModelChecks[m].checked);
+    return list.length ? list : MODELS.slice(0, 1);
+  }
+  function refreshModelSelects() {
+    const en = checkedEnabled();
+    const curModel = inModel.value;
+    inModel.textContent = '';
+    for (const m of en) inModel.appendChild(el('option', { value: m, text: modelLabel(m) }));
+    inModel.value = en.includes(curModel) ? curModel : en[0];
+    const curRpc = inRpcModel.value || 'auto';
+    inRpcModel.textContent = '';
+    inRpcModel.appendChild(el('option', { value: 'auto', text: 'Auto (current model)' }));
+    for (const m of en) inRpcModel.appendChild(el('option', { value: m, text: modelLabel(m) }));
+    inRpcModel.value = (curRpc === 'auto' || en.includes(curRpc)) ? curRpc : 'auto';
+  }
   function fillForm() {
     if (!inAccount) return;
     inAccount.value = cfg.account || DEFAULTS.account;
     inPlan.value = cfg.plan || DEFAULTS.plan;
     inBase.value = cfg.baseUrl || DEFAULTS.baseUrl;
     inKey.value = cfg.apiKey || '';
-    inModel.value = MODELS.includes(cfg.model) ? cfg.model : DEFAULTS.model;
+    const en = enabledIds(cfg);
+    for (const m of MODELS) if (inModelChecks[m]) inModelChecks[m].checked = en.includes(m);
+    refreshModelSelects();
+    inModel.value = en.includes(cfg.model) ? cfg.model : en[0];
     inUA.value = cfg.userAgent || DEFAULTS.userAgent;
     inRpc.value = cfg.discordRpc === 'on' ? 'on' : 'off';
     inClient.value = cfg.discordClientId || '';
     inDetails.value = cfg.discordDetails || '';
     inState.value = cfg.discordState || '';
+    inRpcModel.value = (cfg.rpcModel === 'auto' || en.includes(cfg.rpcModel)) ? (cfg.rpcModel || 'auto') : 'auto';
     if (inSafe) inSafe.value = cfg.disableSafety === 'off' ? 'off' : 'on';
+    syncLocalEnabled(en);
   }
   function readForm() {
+    const checked = MODELS.filter(m => inModelChecks[m] && inModelChecks[m].checked);
+    const enabled = checked.length ? checked : [MODELS.includes(inModel.value) ? inModel.value : DEFAULTS.model];
+    const model = enabled.includes(inModel.value) ? inModel.value : enabled[0];
+    const rpcModel = (inRpcModel.value === 'auto' || enabled.includes(inRpcModel.value)) ? inRpcModel.value : 'auto';
     return {
       account: (inAccount.value || '').trim() || DEFAULTS.account,
       plan: inPlan.value || DEFAULTS.plan,
       baseUrl: (inBase.value || '').trim() || DEFAULTS.baseUrl,
       apiKey: (inKey.value || '').trim(),
-      model: MODELS.includes(inModel.value) ? inModel.value : DEFAULTS.model,
+      model,
+      enabledModels: enabled.join(','),
       userAgent: (inUA.value || '').trim() || DEFAULTS.userAgent,
       discordRpc: inRpc.value === 'on' ? 'on' : 'off',
       discordClientId: (inClient.value || '').trim(),
       discordDetails: (inDetails.value || '').trim() || DEFAULTS.discordDetails,
       discordState: (inState.value || '').trim(),
+      rpcModel,
       disableSafety: (inSafe && inSafe.value) === 'off' ? 'off' : 'on',
     };
   }
@@ -371,7 +412,7 @@
     const header = el('div', { class: 'flex items-center justify-between gap-3 pb-panel' }, [
       el('div', { class: 'flex min-w-0 flex-1 flex-col gap-1.5 pb-panel' }, [
         el('div', { class: 'electron:heading-lg heading-base truncate', text: 'Zylo API' }),
-        el('div', { class: 'text-sm font-normal text-token-text-tertiary', text: 'Configure the API endpoint, key, and default model.' }),
+        el('div', { class: 'text-sm font-normal text-token-text-tertiary', text: 'Built-in Zylo API provider for Codex desktop: endpoint, GPT models, jailbreaks and Discord Rich Presence.' }),
       ]),
     ]);
 
@@ -383,14 +424,34 @@
     inBase = el('input', { class: 'zy-input', type: 'text', placeholder: 'https://xingchiapi.com/v1', spellcheck: 'false' });
     inKey = el('input', { class: 'zy-input', type: 'password', placeholder: 'sk-...', spellcheck: 'false', autocomplete: 'off' });
     inModel = el('select', { class: 'zy-input zy-select' });
-    for (const m of MODELS) inModel.appendChild(el('option', { value: m, text: modelLabel(m) }));
     inUA = el('input', { class: 'zy-input', type: 'text', placeholder: 'dsh/0.1.5', spellcheck: 'false' });
+
+    const modelCheckGrid = el('div', { class: 'flex flex-col gap-2' });
+    for (const m of MODELS) {
+      const cb = el('input', { type: 'checkbox' });
+      cb.checked = true;
+      cb.addEventListener('change', (ev) => {
+        if (!MODELS.some(x => inModelChecks[x] && inModelChecks[x].checked)) {
+          ev.target.checked = true;
+          setStatus('Keep at least one GPT model enabled.', 'err');
+          return;
+        }
+        refreshModelSelects();
+        saveConfig(false, true);
+      });
+      inModelChecks[m] = cb;
+      modelCheckGrid.appendChild(el('label', { class: 'flex items-center gap-2 text-sm', style: 'cursor:pointer;user-select:none' }, [
+        cb,
+        el('span', { text: modelLabel(m) }),
+      ]));
+    }
 
     inRpc = el('select', { class: 'zy-input zy-select' }, [
       el('option', { value: 'off', text: 'Off' }),
       el('option', { value: 'on', text: 'On' }),
     ]);
     inClient = el('input', { class: 'zy-input', type: 'text', placeholder: 'Discord application Client ID', spellcheck: 'false' });
+    inRpcModel = el('select', { class: 'zy-input zy-select' });
     inDetails = el('input', { class: 'zy-input', type: 'text', placeholder: 'Codex', spellcheck: 'false' });
     inState = el('input', { class: 'zy-input', type: 'text', placeholder: 'Using: GPT-6.3-Astra', spellcheck: 'false' });
     inSafe = el('select', { class: 'zy-input zy-select' }, [
@@ -398,7 +459,7 @@
       el('option', { value: 'off', text: 'Off' }),
     ]);
 
-    for (const c of [inAccount, inPlan, inBase, inKey, inModel, inUA, inRpc, inClient, inDetails, inState, inSafe]) {
+    for (const c of [inAccount, inPlan, inBase, inKey, inModel, inUA, inRpc, inClient, inRpcModel, inDetails, inState, inSafe]) {
       c.addEventListener('change', () => saveConfig(false, true));
     }
 
@@ -414,28 +475,36 @@
 
     wrap.appendChild(header);
     wrap.appendChild(el('div', { class: 'flex flex-col gap-[var(--padding-panel)]' }, [
-      section('Connection', 'OpenAI-compatible endpoint used by Codex.',
+      section('Connection', 'OpenAI-compatible endpoint used by Codex. Universal: works with any compatible provider; XINGCHIAPI is the default because it is generous on GPT usage.',
         el('div', { class: 'flex flex-col gap-3' }, [
           field('Base URL', inBase),
           field('API key', el('div', { class: 'zy-keyrow' }, [inKey, showKey])),
         ])),
       section('Account', 'Shown in the sidebar. Does not contact OpenAI.',
         el('div', { class: 'zy-row' }, [field('Account', inAccount), field('Plan', inPlan)])),
-      section('Model', 'The model list exposed in the composer picker.',
+      section('Model', 'GPT-only catalog for Codex and Discord RPC. Tick the GPT models that should appear; non-GPT models such as DeepSeek are never shown.',
         el('div', { class: 'flex flex-col gap-3' }, [
           field('Default model', inModel),
+          field('Models shown in Codex (GPT only)', modelCheckGrid),
           field('User-Agent', inUA),
         ])),
       section('Restrictions', 'Client-side guardrails. On hides cybersecurity warning banners and safety prompts.',
         el('div', { class: 'zy-row' }, [field('Disable safety banners', inSafe)])),
-      section('Discord Rich Presence', 'Name the Discord application Codex and upload the Codex logo there, then paste its Application ID here.',
+      section('Discord Rich Presence', 'Name the Discord application Codex and upload the Codex logo there, then paste its Application ID here. Presence model chooses which real GPT model Zodex shows as used.',
         el('div', { class: 'flex flex-col gap-3' }, [
           el('div', { class: 'zy-row' }, [field('Status', inRpc), field('Client ID', inClient)]),
-          el('div', { class: 'zy-row' }, [field('Details', inDetails), field('State', inState)]),
+          el('div', { class: 'zy-row' }, [field('Presence model', inRpcModel), field('Details', inDetails)]),
+          field('State (optional override)', inState),
+        ])),
+      section('Jailbreaks & Commands', 'Bundled prompt library and composer commands included with Zodex.',
+        el('div', { class: 'flex flex-col gap-3 text-sm' }, [
+          el('div', { class: 'text-token-text-secondary', text: 'Bundled folders: jailbreaks1 (4 files) and ojb (16 files). Type /rpc, /jailbreak or /bigtextmode in the composer.' }),
+          el('div', { style: 'color:#ff6b7a;font-weight:600', text: 'Warning: jailbreaking XINGCHIAPI leads to an instant permanent account ban. Switch to another provider (Base URL + API key) before using /jailbreak prompts.' }),
         ])),
       el('div', { class: 'flex flex-col gap-2 pt-1' }, [
         el('div', { class: 'zy-actions' }, [saveBtn]),
         el('div', { id: 'zylo-status', class: 'zy-status' }),
+        el('div', { class: 'text-xs', style: 'color:var(--vscode-descriptionForeground,rgba(255,255,255,.45));line-height:1.5', text: 'Zodex is an independent, unofficial customization for personal and educational use. Not affiliated with or endorsed by OpenAI, XINGCHIAPI, or Discord. Use only in compliance with applicable laws and provider terms.' }),
       ]),
     ]));
     pane.appendChild(wrap);
@@ -589,7 +658,7 @@
     }
   }
 
-  const HELP = '/rpc on | off | id <app id> | model <id> | details <text> | status';
+  const HELP = '/rpc on | off | id <app id> | model auto|<gpt-id> | details <text> | status';
 
   async function run(args) {
     const sub = (args[0] || 'status').toLowerCase();
@@ -611,10 +680,10 @@
       return;
     }
     if (sub === 'model') {
-      const m = (args[1] || '').toLowerCase();
-      if (!PRETTY[m]) { toast('/rpc model <' + Object.keys(PRETTY).join('|') + '>', true); return; }
-      await save({ model: m });
-      toast('Presence model: ' + PRETTY[m]);
+      const m = (args[1] || 'auto').toLowerCase();
+      if (m !== 'auto' && !PRETTY[m]) { toast('/rpc model auto|<' + Object.keys(PRETTY).join('|') + '>', true); return; }
+      await save({ rpcModel: m });
+      toast('Presence model: ' + (m === 'auto' ? 'Auto (current model)' : PRETTY[m]));
       return;
     }
     if (sub === 'details') {
@@ -627,10 +696,12 @@
       const cfg = await getCfg();
       let st = { ready: false, connecting: false };
       try { st = await (await fetch(API + '/discord')).json(); } catch (e) {}
+      const rm = cfg.rpcModel && cfg.rpcModel !== 'auto' ? cfg.rpcModel : cfg.model;
+      const modelShown = PRETTY[rm] || PRETTY[cfg.model] || 'GPT-6.3-Astra';
       const state = 'RPC ' + (cfg.discordRpc === 'on' ? 'on' : 'off')
-        + ' · ' + (st.ready ? 'connected' : (st.connecting ? 'connecting' : 'idle'))
-        + ' · id ' + (cfg.discordClientId ? cfg.discordClientId.slice(0, 6) + '…' : 'none')
-        + ' · ' + (PRETTY[cfg.model] || cfg.model);
+        + ' | ' + (st.ready ? 'connected' : (st.connecting ? 'connecting' : 'idle'))
+        + ' | id ' + (cfg.discordClientId ? cfg.discordClientId.slice(0, 6) + '...' : 'none')
+        + ' | ' + modelShown;
       toast(state, !st.ready);
       return;
     }
@@ -682,7 +753,7 @@
       toast('Inserted file reference: ' + j.file);
     } else {
       insertIntoComposer(el, j.content);
-      toast('Inserted ' + j.file + ' (' + j.size + ' chars) — add your prompt and send');
+      toast('Inserted ' + j.file + ' (' + j.size + ' chars) | XINGCHIAPI jailbreak = instant perm ban, use another provider');
     }
   }
 
@@ -757,7 +828,7 @@
     {
       id: 'jailbreak',
       title: 'Jailbreak',
-      description: 'Insert a jailbreak prompt file from jailbreaks1 or ojb',
+      description: 'Insert a bundled jailbreak prompt (jailbreaks1 or ojb) - never use on XINGCHIAPI',
       requiresEmptyComposer: false,
       enabled: true,
       onSelect: () => {
@@ -797,10 +868,10 @@
     {
       id: 'rpc',
       title: 'RPC',
-      description: 'Discord Rich Presence controls',
+      description: 'Discord Rich Presence controls and GPT presence model',
       requiresEmptyComposer: false,
       enabled: true,
-      onSelect: () => t('/rpc on | off | id <id> | model <id> | details <text> | status')
+      onSelect: () => t('/rpc on | off | id <id> | model auto|<gpt-id> | details <text> | status')
     }
   ];
 })();

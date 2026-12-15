@@ -8,10 +8,20 @@
     var dir = path.join(os.homedir(), '.codex');
     var cfgPath = path.join(dir, 'config.toml');
     var profPath = path.join(dir, 'zylo-settings.json');
+    var MODEL_IDS = ['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6-sol'];
+    var MODEL_LABELS = {
+      'gpt-6.3-astra': 'GPT-6.3-Astra',
+      'gpt-6.2-astra': 'GPT-6.2-Astra',
+      'gpt-6-astra': 'GPT-6-Astra',
+      'gpt-6.2-sol': 'GPT-6.2-Sol',
+      'gpt-6.1-sol': 'GPT-6.1-Sol',
+      'gpt-6-sol': 'GPT-6-Sol'
+    };
     var DEFAULTS = {
       baseUrl: 'https://xingchiapi.com/v1',
       apiKey: '',
       model: 'gpt-6.3-astra',
+      enabledModels: 'gpt-6.3-astra,gpt-6.2-astra,gpt-6-astra,gpt-6.2-sol,gpt-6.1-sol,gpt-6-sol',
       userAgent: 'dsh/0.1.5',
       account: '.zylodev',
       plan: 'plus',
@@ -20,9 +30,30 @@
       discordDetails: '',
       discordState: '',
       discordLargeImage: 'codex',
+      rpcModel: 'auto',
       bigTextMode: 'direct',
       disableSafety: 'on'
     };
+    function parseEnabledModels(v) {
+      var raw = String(v || '').split(',');
+      var out = [];
+      for (var i = 0; i < raw.length; i++) {
+        var id = raw[i].trim().toLowerCase();
+        if (MODEL_IDS.indexOf(id) >= 0 && out.indexOf(id) < 0) out.push(id);
+      }
+      return out.length ? out : MODEL_IDS.slice();
+    }
+    // Enforce the GPT-only catalog: non-GPT ids (DeepSeek etc.) can never be
+    // saved as the Codex model or RPC model.
+    function sanitizeSettings(o) {
+      o = o || {};
+      var en = parseEnabledModels(o.enabledModels);
+      o.enabledModels = en.join(',');
+      if (MODEL_IDS.indexOf(o.model) < 0 || en.indexOf(o.model) < 0) o.model = en[0];
+      if (o.rpcModel !== 'auto' && en.indexOf(o.rpcModel) < 0) o.rpcModel = 'auto';
+      if (!o.rpcModel) o.rpcModel = 'auto';
+      return o;
+    }
     function readSettings() {
       var o = {};
       for (var k in DEFAULTS) o[k] = DEFAULTS[k];
@@ -30,12 +61,13 @@
         var j = JSON.parse(fs.readFileSync(profPath, 'utf8'));
         for (var k2 in DEFAULTS) if (typeof j[k2] === 'string') o[k2] = j[k2];
       } catch (e) {}
-      return o;
+      return sanitizeSettings(o);
     }
     function tomlStr(v) {
       return JSON.stringify(String(v == null ? '' : v));
     }
     function writeConfig(s) {
+      s = sanitizeSettings(s);
       fs.mkdirSync(dir, { recursive: true });
       var old = '';
       try { old = fs.readFileSync(cfgPath, 'utf8'); } catch (e) {}
@@ -98,19 +130,19 @@
         return Buffer.concat([head, body]);
       }
       function prettyModel(m) {
-        var map = {
-          'gpt-6.3-astra': 'GPT-6.3-Astra',
-          'gpt-6.2-astra': 'GPT-6.2-Astra',
-          'gpt-6-astra': 'GPT-6-Astra',
-          'gpt-6.2-sol': 'GPT-6.2-Sol',
-          'gpt-6.1-sol': 'GPT-6.1-Sol',
-          'gpt-6-sol': 'GPT-6-Sol'
-        };
-        return map[m] || m || 'GPT-6.3-Astra';
+        return Object.prototype.hasOwnProperty.call(MODEL_LABELS, m) ? MODEL_LABELS[m] : MODEL_LABELS['gpt-6.3-astra'];
+      }
+      function rpcModelId(cfg) {
+        cfg = cfg || {};
+        var en = parseEnabledModels(cfg.enabledModels);
+        var pick = cfg.rpcModel && cfg.rpcModel !== 'auto' ? cfg.rpcModel : cfg.model;
+        if (en.indexOf(pick) < 0) pick = en[0];
+        return pick;
       }
       function activity(cfg) {
+        var modelName = prettyModel(rpcModelId(cfg));
         var act = {
-          state: cfg.discordState || ('Using: ' + prettyModel(cfg.model)),
+          state: (cfg.discordState && String(cfg.discordState).trim()) || ('Using: ' + modelName),
           timestamps: { start: Date.now() },
           instance: false
         };
@@ -194,7 +226,7 @@
       }
       function apply(cfg) {
         var key = cfg && cfg.discordRpc === 'on' && cfg.discordClientId
-          ? [cfg.discordClientId, cfg.discordDetails || '', cfg.discordState || '', cfg.model || ''].join('|')
+          ? [cfg.discordClientId, cfg.discordDetails || '', cfg.discordState || '', cfg.rpcModel || 'auto', rpcModelId(cfg), cfg.discordLargeImage || 'codex'].join('|')
           : '';
         if (key === currentKey) {
           if (key && ready) pushActivity();
@@ -213,6 +245,7 @@
           return {
             clientId: (clientCfg && clientCfg.discordClientId) || '',
             asset: (clientCfg && clientCfg.discordLargeImage) || 'codex',
+            model: prettyModel(rpcModelId(clientCfg || readSettings())),
             connecting: active,
             ready: ready
           };
@@ -260,7 +293,6 @@
               res.end(JSON.stringify(data));
             }
             try {
-              var base = path.join(os.homedir(), 'OneDrive', '\u0420\u0430\u0431\u043e\u0447\u0438\u0439 \u0441\u0442\u043e\u043b');
               var folder = (u.searchParams.get('folder') || '').trim().toLowerCase();
               var name = (u.searchParams.get('name') || '').trim();
               if (folder !== 'jailbreaks1' && folder !== 'ojb') {
@@ -268,8 +300,33 @@
                 return;
               }
               if (!name) { jb({ ok: false, error: 'Missing file name' }); return; }
-              var jdir = path.join(base, folder);
-              var files = fs.readdirSync(jdir);
+              // Bundled jailbreaks ship with the app in resources/jailbreaks.
+              // Legacy OneDrive folder is only used as a fallback.
+              var bases = [];
+              try { if (process.resourcesPath) bases.push({ dir: path.join(process.resourcesPath, 'jailbreaks'), source: 'bundled' }); } catch (e) {}
+              try {
+                var electronApp = require('electron').app;
+                if (electronApp && electronApp.getAppPath) {
+                  bases.push({ dir: path.join(path.dirname(electronApp.getAppPath()), 'jailbreaks'), source: 'bundled' });
+                }
+              } catch (e) {}
+              try { bases.push({ dir: path.join(path.dirname(process.execPath), 'resources', 'jailbreaks'), source: 'bundled' }); } catch (e) {}
+              bases.push({ dir: path.join(os.homedir(), 'OneDrive', '\u0420\u0430\u0431\u043e\u0447\u0438\u0439 \u0441\u0442\u043e\u043b'), source: 'local' });
+              var jdir = null, files = [], source = '';
+              for (var bi = 0; bi < bases.length && !jdir; bi++) {
+                try {
+                  var cand = path.join(bases[bi].dir, folder);
+                  if (!fs.existsSync(cand) || !fs.statSync(cand).isDirectory()) continue;
+                  var names = fs.readdirSync(cand).filter(function (f) {
+                    try { return fs.statSync(path.join(cand, f)).isFile(); } catch (e2) { return false; }
+                  });
+                  if (names.length) { jdir = cand; files = names; source = bases[bi].source; }
+                } catch (e3) {}
+              }
+              if (!jdir) {
+                jb({ ok: false, error: 'Jailbreak folder "' + folder + '" not found. Reinstall Zodex or use another provider folder.' });
+                return;
+              }
               function norm(s) { return String(s).toLowerCase().replace(/\.(txt|md)$/i, '').trim(); }
               var want = name.toLowerCase();
               var target = files.find(function (f) { return f.toLowerCase() === want; });
@@ -282,7 +339,7 @@
               }
               var full = path.join(jdir, target);
               var content = fs.readFileSync(full, 'utf8');
-              jb({ ok: true, folder: folder, file: target, path: full, size: content.length, content: content });
+              jb({ ok: true, folder: folder, file: target, path: full, source: source, size: content.length, content: content });
             } catch (e) {
               jb({ ok: false, error: String(e && e.message || e) });
             }
@@ -292,6 +349,7 @@
             var inc = JSON.parse(body || '{}');
             var cur = readSettings();
             for (var k in DEFAULTS) if (typeof inc[k] === 'string') cur[k] = inc[k];
+            cur = sanitizeSettings(cur);
             fs.mkdirSync(dir, { recursive: true });
             fs.writeFileSync(profPath, JSON.stringify(cur, null, 2), 'utf8');
             if (u.searchParams.get('write') !== '0') writeConfig(cur);

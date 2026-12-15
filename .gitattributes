@@ -1,0 +1,3 @@
+# Preserve exact bytes for the bundled app source and prompt library.
+app/** -text
+jailbreaks/** -text
