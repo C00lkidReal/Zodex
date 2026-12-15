@@ -18,10 +18,10 @@ Zodex Desktop is a **standalone full Codex desktop copy** with **BYOK** (bring y
 
 Grab the complete ready-to-run build from **[Releases](https://github.com/C00lkidReal/Zodex/releases/latest)**:
 
-- **`Zodex-Setup-v2.0.0-win64.exe`** (~582 MB) - classic Windows setup wizard (no Python): welcome/legal acceptance -> choose folder -> install -> finish. Extracts the full app, creates shortcuts and can launch it.
-- **`Zodex-Desktop-v2.0.0-win64.zip`** (Windows x64, ~540 MB) - manual full Codex desktop application with the Zylo API tab, BYOK, commands and jailbreaks included.
+- **`Zodex-Setup-v2.0.0-win64.exe`** (~583 MB) - classic Windows setup wizard (no Python, no patcher): Welcome -> Terms of Use & Rules -> Choose Install Location -> Installing -> Finish. Extracts the full app, creates Start Menu + desktop shortcuts (tick on Finish) and can launch it. Back works on every step.
+- **`Zodex-Desktop-v2.0.0-win64.zip`** (Windows x64, ~583 MB) - manual full Codex desktop application with the Zylo API tab, BYOK, commands and jailbreaks included.
 
-**Option A - Setup Wizard:** run `Zodex-Setup-v2.0.0-win64.exe`, accept the legal notice, pick a folder (default `%LOCALAPPDATA%\Programs\Zodex`), click **Install**, then open **Settings -> Zylo API**.
+**Option A - Setup Wizard:** run `Zodex-Setup-v2.0.0-win64.exe`, accept the Terms of Use & Rules, pick a folder (default `%LOCALAPPDATA%\Programs\Zodex`), click **Install**, then open **Settings -> Zylo API**.
 
 **Option B - Manual ZIP:** extract the archive anywhere on your PC and run `Codex.exe` from the extracted `Zodex-Desktop-v2.0.0-win64` folder.
 
@@ -159,7 +159,7 @@ cd installer
 .\build-setup.ps1 -Zip "D:\path\to\Zodex-Desktop-v2.0.0-win64.zip"
 ```
 
-Output: `installer\dist\Zodex-Setup-v2.0.0-win64.exe`. Run it for the wizard (Welcome -> Install Location -> Ready to Install -> Installing -> Finish), or use `--install <folder> [--shortcuts]` for unattended extraction.
+Output: `installer\dist\Zodex-Setup-v2.0.0-win64.exe`. Run it for the wizard (Welcome -> Terms of Use & Rules -> Choose Install Location -> Installing -> Finish), or use `--install <folder> [--shortcuts]` for unattended extraction.
 
 ## Troubleshooting
 
