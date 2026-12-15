@@ -29,7 +29,6 @@ namespace ZodexSetup
         private CheckBox desktopBoxFinish;
         private CheckBox launchBoxFinish;
         private Label folderStatus;
-        private Label confirmFolder;
         private Label statusLabel;
         private ProgressBar progressBar;
         private Label progressLabel;
@@ -53,7 +52,6 @@ namespace ZodexSetup
             desktopBoxFinish = null;
             launchBoxFinish = null;
             folderStatus = null;
-            confirmFolder = null;
             statusLabel = null;
             progressBar = null;
             progressLabel = null;
@@ -63,7 +61,7 @@ namespace ZodexSetup
         {
             step = s;
             ClearContent();
-            Busy = (s == 4);
+            Busy = (s == 3);
 
             if (s == 0)
             {
@@ -134,21 +132,14 @@ namespace ZodexSetup
 
                 folderStatus = AddLabel("", 18, 138, 342, 34, WizardTheme.BoldFont, WizardTheme.BodyText);
 
-                SetButtons(true, true, "Next >", true, true, true, true);
-                SetHint("To continue, click Next.");
+                SetButtons(true, true, "Install", true, true, true, true);
+                SetHint("To continue, click Install.");
                 if (folderBox.Text.Length > 0)
                 {
                     folderBox.SelectionStart = folderBox.Text.Length;
                 }
             }
             else if (s == 3)
-            {
-                ResetStep("Ready to Install");
-                confirmFolder = AddLabel("Destination folder: " + targetFolder, 18, 78, 342, 44, WizardTheme.BodyFont, WizardTheme.BodyText);
-                SetButtons(true, true, "Install", true, true, true, true);
-                SetHint("To continue, click Install.");
-            }
-            else if (s == 4)
             {
                 ResetStep("Installing Zodex Desktop");
                 progressLabel = AddLabel("Installing Zodex Desktop " + SetupEngine.Version + "...",
@@ -167,7 +158,7 @@ namespace ZodexSetup
                 SetHint("");
                 StartInstall();
             }
-            else if (s == 5)
+            else if (s == 4)
             {
                 if (installed)
                 {
@@ -195,7 +186,7 @@ namespace ZodexSetup
                     AddLabel(lastError + "\r\n\r\nClose any running Zodex window and try again, or choose a different folder.",
                         18, 112, 342, 150, WizardTheme.BodyFont, WizardTheme.BodyText);
                 }
-                SetButtons(false, false, "Finish", true, true, false, false);
+                SetButtons(true, true, "Finish", true, true, false, false);
                 SetHint("Click Finish to exit the wizard.");
             }
         }
@@ -218,11 +209,7 @@ namespace ZodexSetup
             {
                 if (ValidateFolder()) ShowStep(3);
             }
-            else if (step == 3)
-            {
-                ShowStep(4);
-            }
-            else if (step == 5)
+            else if (step == 4)
             {
                 FinishAndClose();
             }
@@ -232,7 +219,7 @@ namespace ZodexSetup
         {
             if (step == 1) ShowStep(0);
             else if (step == 2) ShowStep(1);
-            else if (step == 3) ShowStep(2);
+            else if (step == 4) ShowStep(2);
         }
 
         private bool ValidateFolder()
@@ -279,6 +266,8 @@ namespace ZodexSetup
 
         private void StartInstall()
         {
+            installed = false;
+            desktopShortcutCreated = false;
             string folder = targetFolder;
             Thread t = new Thread(delegate()
             {
@@ -303,7 +292,7 @@ namespace ZodexSetup
         {
             if (IsDisposed) return;
             installed = ok;
-            ShowStep(5);
+            ShowStep(4);
         }
 
         private void EnsureDesktopShortcut()
