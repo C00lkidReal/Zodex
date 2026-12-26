@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:">
+<style>
+body{margin:0;display:flex;align-items:center;justify-content:flex-end;flex-direction:column;height:148px;opacity:0;transform:translateY(14px) scale(.72);transition:opacity .18s,transform .24s cubic-bezier(.2,.9,.35,1.25);user-select:none}
+body:not([data-state=idle]){opacity:1;transform:none}
+.logo,section{-webkit-app-region:drag;user-select:none}
+.logo img{-webkit-user-drag:none;pointer-events:none}
+button,section span{-webkit-app-region:no-drag}
+button{cursor:pointer}
+body:after{content:'';position:absolute;width:23px;height:23px;top:58px;left:247px;background:url(cursor.svg);opacity:0;pointer-events:none;z-index:3;transition:opacity .2s,transform .5s}
+body[data-state=busy]:after{opacity:1;transform:translate(14px,-20px)}
+body[data-state=answer]:after{opacity:1;transform:translate(2px,12px)}
+.logo{width:58px;height:58px;position:relative;z-index:1;margin-bottom:-9px;filter:drop-shadow(0 3px 5px #0005)}
+.logo:after{content:'';position:absolute;inset:0;background:url(center.svg) center/contain no-repeat;pointer-events:none}
+img{width:58px;animation:breathe 1.6s ease-in-out infinite alternate}
+[data-state=busy] img{animation:turn 2.6s linear infinite}
+section{display:flex;align-items:center;gap:7px;border-radius:20px;background:#38393bee;color:white;box-shadow:0 3px 10px #0005,inset 0 1px #ffffff16;padding:6px 6px 6px 12px;font:13px/17px 'Segoe UI';max-width:380px}
+span{overflow:auto;max-height:68px;overflow-wrap:anywhere;scrollbar-width:none}
+button{flex:none;border:none;padding:0;border-radius:50%;width:17px;height:17px;background:#f5f6f7;display:grid;place-items:center}
+button:before{content:'';background:#303136;width:7px;height:7px;border-radius:2px}
+@keyframes breathe{to{transform:scale(.92) rotate(7deg)}}@keyframes turn{to{transform:rotate(360deg)}}
+</style><body data-state="idle"><div class="logo"><img src="flower.svg"></div><section><span></span><button aria-label="Stop"></button></section><script src="voice.js"></script></body>

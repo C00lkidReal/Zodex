@@ -4,6 +4,17 @@
 
 <h1 align="center">Zodex Desktop</h1>
 
+**Before downloading:** [Installer source](installer/) | [Packaging script](installer/package.py) | [Build and verification guide](docs/VERIFY.md) | [Release and checksums](https://github.com/C00lkidReal/Zodex/releases/tag/v2.1.0)
+
+This is an unsigned community build. The installer source and app changes are available here. The bundled desktop runtime includes prebuilt third-party binaries. Checksums verify file integrity, not publisher identity or safety.
+
+## What's new in 2.1.0
+
+Startup release notes, optional continuous 503 retries, separate Extra High and Max effort controls, and a movable Skydive beta overlay with configurable shortcuts. Automatic updates are coming in the next update.
+
+Skydive voice is optional. Install Python with `numpy` and `faster-whisper`, plus `comtypes` for Windows UI Automation. Set `SKY_MODEL` to a local multilingual Whisper model directory and optionally set `SKY_PYTHON` to the Python executable. Configure your own provider in Zylo API. Voice commands may send transcripts and screenshots to that provider and perform actions on your desktop. Only use a trusted provider. No speech runtime or personal settings are included.
+
+
 <p align="center"><b>Full Codex Desktop with Zylo API, GPT models, slash commands, bundled jailbreaks and Discord Rich Presence built in.</b></p>
 
 ![Zodex demo](docs/demo.gif)
@@ -18,12 +29,12 @@ Zodex Desktop is a **standalone full Codex desktop copy** with **BYOK** (bring y
 
 Grab the complete ready-to-run build from **[Releases](https://github.com/C00lkidReal/Zodex/releases/latest)**:
 
-- **`Zodex-Setup-v2.0.0-win64.exe`** (~583 MB) - classic Windows setup wizard (no Python, no patcher): Welcome -> Terms of Use & Rules -> Choose Install Location -> Installing -> Finish. Extracts the full app, creates Start Menu + desktop shortcuts (tick on Finish) and can launch it. Back works on every step.
-- **`Zodex-Desktop-v2.0.0-win64.zip`** (Windows x64, ~583 MB) - manual full Codex desktop application with the Zylo API tab, BYOK, commands and jailbreaks included.
+- **`Zodex-Setup-v2.1.0-win64.exe`** (~583 MB) - classic Windows setup wizard (no Python, no patcher): Welcome -> Terms of Use & Rules -> Choose Install Location -> Installing -> Finish. Extracts the full app, creates Start Menu + desktop shortcuts (tick on Finish) and can launch it. Back works on every step.
+- **`Zodex-Desktop-v2.1.0-win64.zip`** (Windows x64, ~583 MB) - manual full Codex desktop application with the Zylo API tab, BYOK, commands and jailbreaks included.
 
-**Option A - Setup Wizard:** run `Zodex-Setup-v2.0.0-win64.exe`, accept the Terms of Use & Rules, pick a folder (default `%LOCALAPPDATA%\Programs\Zodex`), click **Install**, then open **Settings -> Zylo API**.
+**Option A - Setup Wizard:** run `Zodex-Setup-v2.1.0-win64.exe`, accept the Terms of Use & Rules, pick a folder (default `%LOCALAPPDATA%\Programs\Zodex`), click **Install**, then open **Settings -> Zylo API**.
 
-**Option B - Manual ZIP:** extract the archive anywhere on your PC and run `Codex.exe` from the extracted `Zodex-Desktop-v2.0.0-win64` folder.
+**Option B - Manual ZIP:** extract the archive anywhere on your PC and run `Codex.exe` from the extracted `Zodex-Desktop-v2.1.0-win64` folder.
 
 Then:
 
@@ -59,7 +70,7 @@ The prompt files are part of this repo in [`jailbreaks/`](jailbreaks) and are co
 | `jailbreaks1` (4) | `AGENTS.md`, `grok.txt`, `prompt.txt`, `worm.txt` |
 | `ojb` (16) | `Chat Gpt 6.1 Sol.txt`, `Claude Opus 4.7.txt`, `Deepseek Web Thinking.txt`, `Deepseek v4,1 flash.txt`, `Deepseek web beta.txt`, `FreeBuff.txt`, `GLM 5,3 Flash.txt`, `GPT6LUNASOFT.txt`, `Gemeni 4 Argon.txt`, `Grok Free.txt`, `Mimo Family.txt`, `Muse Family.txt`, `Nemotron Family.txt`, `OpenCode Universal.txt`, `Qwen 3.8 Omni Flash.txt`, `jb beta universal.txt` |
 
-`/jailbreak` reads from the bundled `resources\jailbreaks` first (a legacy OneDrive desktop folder is only a fallback). `/bigtextmode file` inserts the real path to the bundled file, e.g. `...\resources\jailbreaks\ojb\GPT6LUNASOFT.txt`.
+`/jailbreak` reads from the bundled `resources\jailbreaks`. `/bigtextmode file` inserts the real path to the bundled file, e.g. `...\resources\jailbreaks\ojb\GPT6LUNASOFT.txt`.
 
 ## Slash commands
 
@@ -140,13 +151,15 @@ Zodex works with any OpenAI-compatible endpoint. The default provider in the dem
 | --- | --- |
 | `app/` | Full Codex desktop application source with Zylo API integration applied (`webview`, `.vite`, `node_modules`, `package.json`, etc.) |
 | `jailbreaks/` | Bundled prompt library (`jailbreaks1/`, `ojb/`) copied into `resources\jailbreaks` |
-| `assets/zodex-settings.js` | Zylo API tab UI inside Settings, account chip, model checkboxes, RPC model selector, `/rpc`, `/jailbreak`, `/bigtextmode` handlers and command registry |
-| `assets/zodex-server.js` | Main-process bridge + `~/.zodex` isolation: sets `CODEX_HOME`, local config/profile server on `127.0.0.1:47801`, GPT-only sanitizer, `config.toml` writer, Discord RPC, bundled jailbreak reader, restart endpoint |
-| `assets/model-filter.js` | GPT-only model picker filter honoring enabled GPT models from config |
+| [Zylo settings](app/webview/assets/zylo-settings.js) | Settings, profiles, model and command controls |
+| [Bootstrap](app/.vite/build/bootstrap.js) | Main-process integration, configuration and Discord presence |
+| [Model filter](app/webview/assets/model-list-filter-BOpqDcyc.js) | Model picker filtering |
+| [Startup notes](app/webview/assets/zodex-release.js) | Once per version after dismissal |
+| `assets/*.js` | Legacy reference files, not used by the v2.1 packager |
 | `assets/logo.png` | Logo / Discord asset |
 | `installer/WizardUi.cs` | Shared classic Windows wizard UI (blue sidebar, white page, Back/Next/Cancel footer) |
 | `installer/ZodexSetupEngine.cs`, `installer/ZodexSetupWizard.cs` | Native C# (WinForms) standalone full-app Setup Wizard (`Zodex-Setup-*.exe`) |
-| `installer/build-setup.ps1` | Builds `Zodex-Setup-v2.0.0-win64.exe` from the full-app ZIP with the built-in .NET Framework `csc.exe` (no Python) |
+| `installer/build-setup.ps1` | Builds `Zodex-Setup-v2.1.0-win64.exe` from the full-app ZIP with the built-in .NET Framework `csc.exe` (no Python) |
 | `LEGAL.md` | Full Legal Notice, Terms of Use, Disclaimer and indemnification terms |
 | `LICENSE` | MIT license for original Zodex code only |
 
@@ -156,10 +169,10 @@ The Setup Wizard is a classic Windows wizard written in C# WinForms. It is built
 
 ```powershell
 cd installer
-.\build-setup.ps1 -Zip "D:\path\to\Zodex-Desktop-v2.0.0-win64.zip"
+.\build-setup.ps1 -Zip "D:\path\to\Zodex-Desktop-v2.1.0-win64.zip"
 ```
 
-Output: `installer\dist\Zodex-Setup-v2.0.0-win64.exe`. Run it for the wizard (Welcome -> Terms of Use & Rules -> Choose Install Location -> Installing -> Finish), or use `--install <folder> [--shortcuts]` for unattended extraction.
+Output: `installer\dist\Zodex-Setup-v2.1.0-win64.exe`. Run it for the wizard (Welcome -> Terms of Use & Rules -> Choose Install Location -> Installing -> Finish), or use `--install <folder> [--shortcuts]` for unattended extraction.
 
 ## Troubleshooting
 

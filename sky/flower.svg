@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60">
+<defs><radialGradient id="blue" cy="65%" r="64%"><stop stop-color="#2376df"/><stop offset=".65" stop-color="#66c0fc"/><stop offset="1" stop-color="#bcf5ff"/></radialGradient><filter id="soft"><feGaussianBlur stdDeviation=".85"/></filter></defs>
+<path fill="url(#blue)" stroke="#cdf7ff" filter="url(#soft)" d="M16 11Q23 -2 36 6Q53 5 53 23Q64 38 48 45Q43 61 27 54Q10 56 10 41Q-5 23 16 11Z"/>
+</svg>

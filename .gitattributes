@@ -1,3 +1,4 @@
 # Preserve exact bytes for the bundled app source and prompt library.
 app/** -text
+sky/** -text
 jailbreaks/** -text

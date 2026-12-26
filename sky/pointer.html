@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><style>
+html,body{margin:0;width:32px;height:32px;overflow:hidden;background:transparent}
+img{position:absolute;left:0;top:0;width:28px;filter:drop-shadow(1px 1px 2px #0008);transform-origin:6px 4px}
+.ripple{position:absolute;left:5px;top:3px;width:10px;height:10px;border:2px solid #59d6c9;border-radius:50%;opacity:0;pointer-events:none;animation:ping .2s ease-out}
+@keyframes ping{0%{opacity:.95;transform:scale(.4)}100%{opacity:0;transform:scale(2.7)}}
+</style><img src="cursor.svg"><script>window.pulse=()=>{const d=document.createElement('div');d.className='ripple';document.body.appendChild(d);setTimeout(()=>d.remove(),230)}</script>

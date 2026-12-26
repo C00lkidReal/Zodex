@@ -68,6 +68,16 @@ namespace ZodexSetup
                 ResetStep("Welcome to the Zodex Desktop Setup Wizard");
                 AddLabel("This wizard will install Zodex Desktop " + SetupEngine.Version + " on your computer.",
                     18, 76, 342, 34, WizardTheme.BodyFont, WizardTheme.BodyText);
+                AddLabel("This unsigned community installer extracts the bundled app into your chosen folder and creates shortcuts. Review the source and compare SHA-256 checksums before installing.",
+                    18, 119, 342, 85, WizardTheme.BodyFont, WizardTheme.BodyText);
+                LinkLabel source = new LinkLabel();
+                source.Bounds = new Rectangle(18, 210, 342, 28);
+                source.Text = "View installer source on GitHub (v" + SetupEngine.Version + ")";
+                source.LinkClicked += delegate {
+                    try { Process.Start("https://github.com/C00lkidReal/Zodex/tree/v" + SetupEngine.Version + "/installer"); }
+                    catch { MessageBox.Show("Visit github.com/C00lkidReal/Zodex and open the installer folder."); }
+                };
+                ContentPanel.Controls.Add(source);
                 SetButtons(true, false, "Next >", true, true, true, true);
                 SetHint("To continue, click Next.");
             }
