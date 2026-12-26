@@ -2,3 +2,11 @@
 *.log
 installer/build/
 installer/dist/
+/Zodex-Desktop-*-win64.zip
+/Zodex-Setup-*-win64.exe
+/SHA256SUMS.txt
+__pycache__/
+.zodex/
+.zodex-sky/
+zylo-settings.json
+providers.json

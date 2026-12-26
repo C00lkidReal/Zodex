@@ -1,7 +1,9 @@
 # Legal Notice, Terms of Use & Disclaimer
 
-**Last updated:** 15 December 2026  
+**Last updated:** 27 December 2026  
 **Project:** Zodex Desktop ("Zodex", "the Project") - https://github.com/C00lkidReal/Zodex
+
+**v2.1.0 distribution:** The community installer is unsigned. See the [verification guide](docs/VERIFY.md) for the source, packaging inputs and checksum instructions. Optional Skydive features can use your microphone, send screenshots and transcripts to your configured provider, and control desktop applications. See [OpenSky notices](sky/OpenSky-LICENSE).
 
 > **Important:** This document is a risk-reduction notice, not legal advice, and it cannot guarantee that you will not face a claim. If you need legal certainty for your jurisdiction or intended use, consult a qualified attorney before downloading, using, or distributing the Project. By downloading, extracting, installing, running, copying, or distributing any part of the Project you agree to the terms below. If you do not agree, do not use the Project and delete any copies you have.
 
