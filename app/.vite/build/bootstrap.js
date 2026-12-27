@@ -19,6 +19,7 @@
         try { electronApp.setPath('userData', zodexUserData); } catch (e) {}
       }
     } catch (e) {}
+    try { require('./workspace.cjs').register(require('electron')); } catch (error) { console.error('Zodex workspace unavailable', error); }
     const sky = require(path.join(process.resourcesPath,'sky','main.cjs'));
     var cfgPath = path.join(dir, 'config.toml');
     var profPath = path.join(dir, 'zylo-settings.json');
@@ -407,7 +408,7 @@ function playSkyAlert(kind){
   player.stdin.on('error',()=>{});
   player.stdin.end(skySounds[kind].split(',')[1]);
 }
-function skyNotify({kind,model,effort,title,audio}) {
+function skyNotify({kind,model,effort,title,audio,turnId}) {
   const {BrowserWindow,Notification,nativeImage}=require('electron');
   const titles={working:'Working',question:'Waiting for your answer',error:'Task failed',done:'Task completed',idle:'Ready'};
   if(kind!=='model'&&!Object.hasOwn(titles,kind))return;
@@ -417,33 +418,54 @@ function skyNotify({kind,model,effort,title,audio}) {
     discord.apply(readSettings());
   }
   if(kind==='model')return;
-  if(audio===true&&Object.hasOwn(skySounds,kind))playSkyAlert(kind);
-  const win=BrowserWindow.getAllWindows().find(window=>!window.isDestroyed()&&window.isVisible()&&window.getTitle().toLowerCase().match(/codex|zodex/))||BrowserWindow.getAllWindows().find(window=>window.isMinimized());
+  const finished=kind==='done'||kind==='error';
+  if(turnId&&skyFinished.has(turnId))return;
+  if(finished&&turnId){
+    skyFinished.add(turnId);
+    if(skyFinished.size>256)skyFinished.delete(skyFinished.values().next().value);
+  }
+  if(audio===true&&Object.hasOwn(skySounds,kind))try{playSkyAlert(kind)}catch{}
+  const windows=BrowserWindow.getAllWindows().filter(candidate=>!candidate.isDestroyed()&&!candidate.getParentWindow()&&!candidate.isAlwaysOnTop());
+  const win=windows.find(candidate=>candidate.isFocused())||windows.find(candidate=>candidate.isMinimized()||candidate.isVisible())||windows[0];
+  if((kind==='done'||(kind==='question'||kind==='error')&&!win?.isFocused())&&Notification.isSupported())try{
+    const notice=new Notification({title:typeof title==='string'&&title.trim()?title.replace(/\s+/g,' ').trim().slice(0,90):'Codex',body:titles[kind],silent:true});
+    notice.on('click',()=>{if(win&&!win.isDestroyed()){win.show();win.focus()}});
+    notice.show();
+  }catch{}
   if(!win)return;
-  clearTimeout(skyTimer);
-  const clear=()=>{if(!win.isDestroyed()){win.setProgressBar(-1);win.setOverlayIcon(null,'')}};
-  clear();
+  skyClear?.();
   if(kind==='idle')return;
-  const color={working:[56,146,255],question:[255,207,54],error:[255,102,128],done:[70,205,135]}[kind];
+  const clear=()=>{
+    if(skyClear!==clear)return;
+    skyClear=null;
+    clearTimeout(skyTimer);
+    win.removeListener('focus',clear);
+    if(!win.isDestroyed()){
+      win.webContents.removeListener('before-input-event',clear);
+      win.webContents.removeListener('before-mouse-event',click);
+      win.setProgressBar(-1);
+      win.setOverlayIcon(null,'');
+    }
+  };
+  const click=(_event,input)=>{if(input.type==='mouseDown')clear()};
+  skyClear=clear;
   const bitmap=Buffer.alloc(32*32*4);
   for(let row=0;row<32;row++)for(let col=0;col<32;col++){
-    const badge=kind!=='working'&&Math.hypot(col-23,row-8)<8;
-    const mark=badge&&((col>=22&&col<=24&&row>=4&&row<=12)||(row===5&&col===21));
-    if(badge||(row>=27&&row<=30&&col>=2&&col<=29)){
-      const [red,green,blue]=mark?[255,255,255]:badge?[214,57,43]:color;
-      bitmap.set([blue,green,red,255],(row*32+col)*4);
-    }
+    const badge=kind!=='working'&&Math.hypot(col-15.5,row-15.5)<16;
+    const mark=badge&&((col>=14&&col<=18&&row>=6&&row<=25)||(col>=10&&col<=21&&row>=22&&row<=25)||(col>=10&&col<=14&&row+col>=20&&row+col<=24));
+    if(badge||(kind==='working'&&row>=27&&row<=30&&col>=2&&col<=29))bitmap.set(mark?[255,255,255,255]:badge?[43,57,214,255]:[255,146,56,255],(row*32+col)*4);
   }
   win.setOverlayIcon(nativeImage.createFromBitmap(bitmap,{width:32,height:32}),titles[kind]);
   if(kind==='working')return;
+  if(kind==='done'){
+    win.once('focus',clear);
+    win.webContents.on('before-input-event',clear);
+    win.webContents.on('before-mouse-event',click);
+  }else skyTimer=setTimeout(clear,30000);
   win.setProgressBar(1,{mode:kind==='error'?'error':kind==='question'?'paused':'normal'});
-  if(!win.isFocused()&&Notification.isSupported()){
-    const notice=new Notification({title:typeof title==='string'&&title.trim()?title.replace(/\s+/g,' ').trim().slice(0,90):'Codex',body:titles[kind],silent:true});
-    notice.on('click',()=>{if(!win.isDestroyed()){win.show();win.focus()}});notice.show();
-  }
-  skyTimer=setTimeout(clear,kind==='done'?5000:30000);
 }
-var skyTimer,activeModel,activeEffort;
+var skyTimer,skyClear,activeModel,activeEffort;
+const skyFinished=new Set();
 
     /* Retry relay: 429 (~60s), 5xx/network, upstream_error SSE frames, early stream end / stalls. */
     function createZyloRelay(initialEndpoint, initiallyEnabled, options) {

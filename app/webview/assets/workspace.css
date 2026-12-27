@@ -1,0 +1,58 @@
+#zy-native-appearance {display:grid;gap:10px;margin-bottom:22px;min-width:0}
+#zy-native-appearance small,.zy-tools small {opacity:.72;font-size:12px}
+#zy-update,.zy-create button,.zy-tools button {cursor:pointer;background:color-mix(in srgb,currentColor 6%,transparent);border-radius:10px;padding:8px 12px}
+#zy-update {font-size:12px;flex:none;padding:6px 9px;-webkit-app-region:no-drag}
+#zy-update:hover,.zy-create button:hover,.zy-tools button:hover {background:color-mix(in srgb,currentColor 12%,transparent)}
+.zy-create summary {cursor:pointer;font-weight:500;font-size:13px}
+.zy-create>div,.zy-create label {display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;padding:6px 0}
+.zy-create input[type=text] {padding:7px;border:1px solid #8886;border-radius:8px;max-width:100%;background:transparent}
+.zy-create input[type=color] {width:26px;height:26px;cursor:pointer}
+.zy-tools {display:grid;gap:8px}
+.zy-tools button {display:grid;text-align:left;gap:4px;padding:14px}
+.sky-themes button span {overflow-wrap:anywhere}
+#zx-workspace, #zx-meter {
+  --line: color-mix(in srgb,currentColor 13%,transparent);
+  --tint: color-mix(in srgb,currentColor 6%,transparent);
+  --mint: #28b894;
+  color: var(--color-token-foreground, CanvasText);
+  -webkit-app-region: no-drag;
+  font: inherit;
+  font-size: 13px;
+}
+#zx-meter { display:inline-flex; align-items:center; gap:7px; cursor:pointer; border-radius:9px; padding:6px 9px; flex:none }
+#zx-meter { font-size:11px; font-variant-numeric:tabular-nums; gap:5px; padding:4px 6px }
+#zx-meter[data-level=medium] { --mint:#dba038 }
+#zx-meter[data-level=high] { --mint:#ef7062 }
+#zx-meter::before { content:''; width:15px; height:15px; border-radius:50%; background:conic-gradient(var(--mint) var(--fill,0%), var(--line) 0); mask:radial-gradient(circle, transparent 44%, black 48%) }
+#zx-workspace {
+  margin:auto; padding:22px; width:min(660px,94vw); max-height:84vh; overflow:auto;
+  background:var(--color-token-bg-primary,Canvas); border:1px solid var(--line); border-radius:21px;
+  box-shadow:0 24px 90px #0004; line-height:1.5; scrollbar-width:thin;
+}
+#zx-workspace::backdrop { background:#0d152659; backdrop-filter:blur(3px) }
+#zx-workspace :is(header,nav,article,form,.controls,.metrics) {display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+#zx-workspace header {justify-content:space-between; margin-bottom:16px}
+#zx-workspace h2 {font-weight:600; font-size:22px; letter-spacing:-.025em; margin:0}
+#zx-workspace nav {background:var(--tint); padding:4px; border-radius:12px; gap:3px; margin-bottom:18px}
+#zx-workspace :is(button,input,select) {background:transparent; border-radius:8px; color:inherit; padding:6px 10px; border:1px solid var(--line); font:inherit}
+#zx-workspace button {cursor:pointer; font-weight:500; white-space:nowrap}
+#zx-workspace button:disabled {opacity:.55; cursor:progress}
+#zx-workspace nav button {flex:1; border-color:transparent}
+#zx-workspace option {background:Canvas; color:CanvasText}
+#zx-workspace nav [aria-pressed=true] {background:var(--color-token-bg-primary,Canvas); box-shadow:0 1px 4px #0002; border-color:var(--line)}
+#zx-workspace button:hover, #zx-meter:hover, #zx-launch:hover {background:var(--tint)}
+#zx-workspace .primary {background:var(--color-token-foreground,CanvasText);color:var(--color-token-bg-primary,Canvas)}
+#zx-workspace article {border-top:1px solid var(--line); padding:16px 0; overflow-wrap:anywhere}
+#zx-workspace article:first-child {border:0; padding-top:0}
+#zx-workspace article>div, #zx-workspace .controls input:not([type=checkbox]) {flex:1; min-width:135px}
+#zx-workspace strong {display:block; font-size:14px; font-weight:550}
+#zx-workspace .running strong::before {content:'●'; color:var(--mint); margin-right:7px}
+#zx-workspace small, #zx-workspace p {display:block; opacity:.72; font-size:12px; line-height:1.6; margin:5px 0}
+#zx-workspace p:empty {display:none}
+#zx-workspace .metrics, #zx-workspace .controls {margin:15px 0}
+#zx-workspace .metrics>div {flex:1; background:var(--tint); border-radius:14px; padding:10px 14px; min-width:120px}
+#zx-workspace .metrics strong {font-size:19px; font-variant-numeric:tabular-nums; letter-spacing:-.025em}
+#zx-workspace form {align-items:flex-end; margin-bottom:20px}
+#zx-workspace form label {flex:1; min-width:85px; font-size:12px; text-transform:capitalize}
+#zx-workspace form input {display:block; margin-top:5px; width:100%; min-width:0; height:34px}
+#zx-workspace input[type=checkbox] {appearance:auto;vertical-align:middle}

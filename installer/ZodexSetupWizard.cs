@@ -177,7 +177,7 @@ namespace ZodexSetup
                         18, 76, 342, 20, WizardTheme.HeadingFont, WizardTheme.BodyText);
                     AddLabel("Installed to: " + targetFolder,
                         18, 100, 342, 36, WizardTheme.BodyFont, WizardTheme.BodyText);
-                    AddLabel("Configure it in Settings -> Zylo API.",
+                    AddLabel("Configure it in Settings -> Zylo Settings.",
                         18, 138, 342, 18, WizardTheme.BodyFont, WizardTheme.BodyText);
 
                     desktopBoxFinish = AddCheckBox("Create a desktop shortcut", 18, 164, 342, 24);
