@@ -567,7 +567,7 @@ function skyPreferences(){
     const box=el('input',{type:'checkbox',onchange:()=>{localStorage.setItem(key,box.checked?'on':'off');savePreferences()}});
     box.checked=(localStorage.getItem(key)??(defaultOn?'on':'off'))==='on';return field(label,box);
   }
-  return el('div',{class:'flex flex-col gap-3'},[grid,toggle('Effort slider','sky-slider',true),toggle('Auto-compact at 100 messages','sky-compact',false),toggle('Task sounds','sky-audio',true),el('button',{class:'zy-btn',type:'button',text:'Preview completion',onclick:()=>skyStatus('done')}),el('strong',{text:'Credits'}),el('span',{text:'Themes and notification sounds by FJlevrais'})]);
+  return el('div',{class:'flex flex-col gap-3'},[grid,toggle('Effort slider','sky-slider',true),toggle('Auto-compact and resume at 100 messages','sky-compact',false),toggle('Task sounds','sky-audio',true),el('button',{class:'zy-btn',type:'button',text:'Preview completion',onclick:()=>skyStatus('done')}),el('button',{class:'zy-btn',type:'button',text:'Changelog',onclick:()=>window.zodexChangelog()}),el('strong',{text:'Credits'}),el('span',{text:'Themes and notification sounds by FJlevrais'})]);
 }
 function skyStatus(kind,model,effort,title){
   const audio=localStorage.getItem('sky-audio')!=='off';
@@ -584,10 +584,89 @@ window.skyVoice?.onOpen?.(skyBeta);
 function skyBeta(){
   if(document.querySelector('dialog[data-sky-beta][open]'))return;
   const start=()=>window.skyVoice?.control('ask');if(window.skyBetaSeen)return start();
-  const dialog=skyDialog('Skydive Beta','Voice controls can make mistakes. Continue?');
+  const dialog=skyDialog('Skydive Beta','Each voice request shares a fresh snapshot of the display under your cursor with your configured provider. Say ?without screen? for voice only. Continue?');
   dialog.dataset.skyBeta='';dialog.action('Cancel',()=>dialog.close());dialog.action('Continue',()=>{window.skyBetaSeen=true;dialog.close();start()},true);dialog.showModal();
 }
 const skyLimits=new Map();
+const compactJobs=new Map();
+const limitNotice=/100 model turns|100\s*\u8f6e|conversation has reached 100/i;
+function endCompact(id,job,reason){
+  if(compactJobs.get(id)!==job)return;
+  clearTimeout(job.timer);compactJobs.delete(id);
+  if(reason){
+    const notice=skyDialog('Task paused',reason);
+    notice.action('OK',()=>notice.close(),true);notice.showModal();
+  }
+}
+function compactAndResume(id,manager){
+  if(compactJobs.has(id))return;
+  const job={manager};compactJobs.set(id,job);
+  job.timer=setTimeout(()=>endCompact(id,job,'Compaction was not confirmed. Check this chat before continuing.'),300000);
+  manager.sendRequest('thread/compact/start',{threadId:id}).catch(()=>{
+    if(!job.turn)endCompact(id,job,'Could not start compaction. Your original chat is unchanged.');
+  });
+}
+window.zyloCompactItem=({threadId,turnId,item},done,manager)=>{
+  const job=compactJobs.get(threadId);
+  if(!job||job.manager!==manager)return;
+  if(item?.type==='userMessage')return endCompact(threadId,job);
+  if(item?.type!=='contextCompaction'||!turnId||(job.turn&&job.turn!==turnId))return;
+  job.turn=turnId;
+  if(done)job.confirmed=true;
+};
+function finishCompact(id,turn,job){
+  if(job.resuming)return;
+  job.resuming=true;
+  if(turn.status==='interrupted')return endCompact(id,job);
+  if(turn.status!=='completed'||turn.error||!job.confirmed){
+    return endCompact(id,job,'Compaction did not finish successfully. No continuation was sent.');
+  }
+  clearTimeout(job.timer);
+  queueMicrotask(async()=>{
+    if(compactJobs.get(id)!==job)return;
+    try{
+      const latest=job.manager.getConversation(id)?.turns?.at(-1);
+      if(!latest||latest.turnId!==turn.id||latest.status!=='completed')return;
+      await job.manager.sendRequest('turn/start',{threadId:id,input:[{type:'text',text:'Continue the interrupted task from the compacted context. Check what is already done and do not repeat completed actions.',text_elements:[]}]});
+    }catch{
+      endCompact(id,job,'Compaction succeeded but the task could not restart. Send Continue in this chat.');
+    }finally{endCompact(id,job)}
+  });
+}
+function handleLimit(kind,params,history,manager){
+  const {threadId:id,turn,turnId,item}=params;
+  if(!id||!manager||!history)return;
+  const job=compactJobs.get(id);
+  if(job&&job.manager===manager){
+    if(kind==='complete'&&turn.id===job.turn){finishCompact(id,turn,job);return}
+    if(kind==='complete'&&turn.id!==skyLimits.get(id)?.turn&&turn.status!=='completed')endCompact(id,job,'Compaction stopped. No continuation was sent.');
+    return;
+  }
+  if(kind==='errorOnly'&&!params.willRetry&&limitNotice.test(params.error?.message)){
+    const pending={...skyLimits.get(id),pending:turnId};
+    skyLimits.set(id,pending);
+    setTimeout(()=>{
+      if(skyLimits.get(id)!==pending||!pending.pending)return;
+      const latest=manager.getConversation(id)?.turns?.at(-1);
+      if(latest?.turnId===turnId&&latest.status!=='interrupted')skyLimit(params,history,manager);
+    },2500);
+    return;
+  }
+  if(kind!=='complete')return;
+  const previous=skyLimits.get(id);
+  const pending=previous?.pending===turn.id;
+  if(pending)delete previous.pending;
+  if(turn.status==='interrupted')return;
+  const items=turn.items?.length?turn.items:history?.turns?.at(-1)?.items;
+  const reply=items?.findLast(entry=>entry.type==='agentMessage');
+  const message=String(reply?.text||'').trim();
+  const providerNotice=/^(?:This conversation has reached 100 model turns|\u5f53\u524d\u4f1a\u8bdd\u6a21\u578b\u5df2\u56de\u590d\s*100\s*\u8f6e)/i.test(message)&&message.includes('/compact');
+  if(pending||limitNotice.test(turn.error?.message)||providerNotice){
+    queueMicrotask(()=>{
+      if(manager.getConversation(id)?.turns?.at(-1)?.turnId===turn.id)skyLimit(params,history,manager);
+    });
+  }
+}
 function skyLimit(params,history,manager){
   const id=params.threadId,turn=params.turnId||params.turn?.id;
   if(!manager||!id||skyLimits.get(id)?.open)return;
@@ -603,7 +682,7 @@ function skyLimit(params,history,manager){
     try{
       if(compact){
         localStorage.setItem('sky-compact',remember.checked?'on':'off');savePreferences();
-        await manager.sendRequest('thread/compact/start',{threadId:id});
+        compactAndResume(id,manager);
       }else{
         const cwd=history?.cwd;
         const fork=await manager.forkConversationFromLatest({sourceConversationId:id,cwd,workspaceRoots:cwd?[cwd]:[],collaborationMode:history?.latestCollaborationMode});
@@ -617,13 +696,13 @@ function skyLimit(params,history,manager){
       if(!dialog.open)dialog.showModal();
     }
   }
-  dialog.action('Compact',()=>run(true),true);dialog.action('Fork',()=>run(false));dialog.action('Stop',()=>dialog.close());
-  if(remember.checked&&(!previous||Date.now()-previous.auto>60000))run(true).then(()=>{if(!dialog.open){state.open=false;dialog.remove()}});else dialog.showModal();
+  dialog.action('Compact and continue',()=>run(true),true);dialog.action('Fork',()=>run(false));dialog.action('Stop',()=>dialog.close());
+  if(remember.checked&&(!previous?.auto||Date.now()-previous.auto>60000))run(true).then(()=>{if(!dialog.open){state.open=false;dialog.remove()}});else dialog.showModal();
 }
 window.zyloTask=(kind,params,history,manager)=>{
   try{
     const error=params?.turn?.error||params?.error;
-    if(/100 model turns|100\s*\u8f6e|conversation has reached 100/i.test(JSON.stringify(error)))skyLimit(params,history,manager);
+    handleLimit(kind,params,history,manager);
     if(kind==='errorOnly')return;
     if(kind==='complete')kind=params.turn.status==='failed'||error?'error':params.turn.status==='completed'?'done':'idle';
     skyStatus(kind,params?.collaborationMode?.settings?.model||params?.model||params?.toModel,params?.effort||params?.collaborationMode?.settings?.reasoning_effort,history?.title);
@@ -639,11 +718,20 @@ function buildSkyButton() {
     ]);
   }
 
+  let settingsButton;
   function findMainFooter() {
+    if (settingsButton?.isConnected && /^(Settings|Настройки)$/.test(settingsButton.textContent.trim())) {
+      const footer = settingsButton.closest('div.mt-auto');
+      if (footer?.parentElement) return footer;
+    }
+    settingsButton = null;
     const btns = [...document.querySelectorAll('button')].filter(b => /^(Settings|Настройки)$/.test(b.textContent.trim()));
     for (const b of btns) {
       const footer = b.closest('div.mt-auto');
-      if (footer && footer.parentElement) return footer;
+      if (footer && footer.parentElement) {
+        settingsButton = b;
+        return footer;
+      }
     }
     return null;
   }
@@ -655,12 +743,13 @@ function buildSkyButton() {
     if (!row) row = el('div', { id: 'zylo-account-row' });
     if (row.parentElement !== parent || row.previousElementSibling !== footer) parent.insertBefore(row, footer.nextSibling);
     let chip = document.getElementById('zylo-account');
-    if (!chip) chip = buildAccountChip();
+    const created = !chip;
+    if (created) chip = buildAccountChip();
     if (chip.parentElement !== row) row.insertBefore(chip, row.firstChild);
     let sky = document.getElementById('skydive-button');
     if (!sky) sky = buildSkyButton();
     if (sky.parentElement !== row || chip.nextElementSibling !== sky) row.appendChild(sky);
-    renderAccountChip();
+    if (created) renderAccountChip();
   }
 
   // ---------- settings navigation ----------
@@ -669,7 +758,7 @@ function buildSkyButton() {
     if (!nav) return null;
     let column = null, scroll = null;
     for (const child of nav.children) {
-      const found = [...child.querySelectorAll('div')].find(d => d.className && String(d.className).includes('overflow-y-auto'));
+      const found = child.querySelector('div[class*="overflow-y-auto"]');
       if (found) { scroll = found; column = found.parentElement; break; }
     }
     if (!scroll || !column) return null;
@@ -705,6 +794,33 @@ function buildSkyButton() {
     st.className = 'zy-status' + (cls ? ' ' + cls : '');
   }
 
+  let healthTimer, badge;
+  function syncHealth(){
+    clearInterval(healthTimer);
+    badge?.remove(); badge=null;
+    if(localStorage.getItem('zy-health')!=='on'||document.hidden||!document.body)return;
+    const dot=el('span',{style:'width:8px;height:8px;display:block;border-radius:50%;background:#95999f;transition:background .2s'});
+    const box=badge=el('div',{role:'status',style:'position:fixed;right:14px;bottom:14px;z-index:9999;padding:8px;border-radius:12px;background:var(--color-token-bg-primary,Canvas);border:1px solid color-mix(in srgb,currentColor 14%,transparent);box-shadow:0 2px 8px #0002;cursor:help;-webkit-app-region:no-drag'},[dot]);
+    document.body.append(box);
+    let busy=false;
+    async function refresh(){
+      if(busy)return;
+      busy=true;
+      let data={};
+      try{data=await (await fetch(API+'/relay-health',{signal:AbortSignal.timeout(2500)})).json()}catch{}finally{busy=false}
+      const state=data.state||'gray';
+      dot.style.background={green:'#33bb83',red:'#ed5757',yellow:'#ecb338',gray:'#95999f'}[state];
+      const label=[data.model,data.waiting?'Waiting for reply':data.active?'Receiving reply':'Idle',data.retries?`503 retry ${data.retries}/10`:'',data.total?`${data.good}/${data.total} successful`:'No recent replies',data.mean!=null?`${(data.mean/1000).toFixed(1)}s avg to first reply`:'',data.slow?'Slow ? possibly busy':''].filter(Boolean).join(' ? ');
+      if(box.title!==label){box.title=label;box.setAttribute('aria-label',label)}
+    }
+    refresh();healthTimer=setInterval(refresh,1500);
+  }
+  document.addEventListener('visibilitychange',syncHealth);
+  if(document.body)syncHealth();else document.addEventListener('DOMContentLoaded',syncHealth,{once:true});
+  function healthToggle(){
+    const toggle=el('input',{type:'checkbox','aria-label':'Live API status',onchange:()=>{localStorage.setItem('zy-health',toggle.checked?'on':'off');syncHealth()}});
+    toggle.checked=localStorage.getItem('zy-health')==='on';return toggle;
+  }
   function shortcutControls(){
   const panel=el('div',{class:'zy-col'})
   const message=el('span',{role:'status',style:'font-size:12px;opacity:.8'})
@@ -733,7 +849,7 @@ function buildSkyButton() {
     finally{inputs.forEach(input=>input.disabled=false)}
   }
   panel.append(el('button',{class:'zy-btn zy-primary',type:'button',text:'Open Skydive',style:'align-self:flex-start',onclick:skyBeta}))
-  for(const [name,label] of Object.entries({voice:'Open Skydive',screen:'Skydive with screen'})){
+  for(const [name,label] of Object.entries({voice:'Skydive ? voice + screen'})){
     const modifier=picker(label+' modifiers',modifiers),key=picker(label+' key',keys)
     const status=el('span',{style:'font-size:12px;opacity:.75'})
     controls[name]={modifier,key,status}
@@ -1005,7 +1121,8 @@ function organizeSettings(wrap, header) {
       voicePanel(),
       section('Connection', 'OpenAI-compatible endpoint used by Codex.',
         el('div', { class: 'flex flex-col gap-3' }, [
-          field('Base URL', inBase),field('Retry 429 and connection errors until available',retryBox),el('small',{text:'Chats retry automatically: rate limits wait about a minute, and server errors, stalled streams and interrupted responses keep retrying until the service recovers. Press Stop to cancel.'}),
+          field('Base URL', inBase),field('Live API status',healthToggle()),
+          el('small',{text:'Green: responding ? Yellow: mixed results, errors or slow (>8s) ? Red: only 503 unavailable ? Gray: no recent data. Hover the dot for timing and retries. Uses up to five recent chat attempts per model over two minutes, not extra API calls. Latency suggests load, not actual server capacity.'}),field('Retry 429 and connection errors until available',retryBox),el('small',{text:'Chats retry automatically: rate limits wait about a minute, 503 gets up to 10 retries, and other temporary errors keep retrying before output starts. Press Stop to cancel.'}),
           field('API key', el('div', { class: 'zy-keyrow' }, [inKey, showKey])),
         ])),
       section('Account', 'Local profiles change your sidebar only, not your subscription.',
@@ -1075,17 +1192,19 @@ function organizeSettings(wrap, header) {
   let scheduled = false;
   function ensureAll() {
     scheduled = false;
+    if (document.hidden) return;
     ensureStyle();
     if (active && !document.getElementById('zylo-settings-pane')) active = false;
     ensureAccountChip();
-    ensureSettingsNav();
+    if (!document.getElementById('zylo-nav-footer')) ensureSettingsNav();
     if (active) {
       const main = document.querySelector('div.main-surface');
       if (main && !document.getElementById('zylo-settings-pane')) activate();
     }
   }
-  function schedule() {
-    if (scheduled) return;
+  function schedule(records) {
+    if (scheduled || document.hidden) return;
+    if (records && records.every(record => record.target.closest?.('[class*="_markdownContent_"], .ProseMirror'))) return;
     scheduled = true;
     setTimeout(ensureAll, 120);
   }
@@ -1354,44 +1473,13 @@ function organizeSettings(wrap, header) {
 (() => {
   if (window.__zyFade) return;
   window.__zyFade = true;
-  const css = '@keyframes zyFadeUp{from{opacity:0;transform:translateY(6px);filter:blur(3px)}to{opacity:1;transform:none;filter:none}}'
-    + '.zy-fade-in{animation:zyFadeUp .55s cubic-bezier(.22,.68,.24,1) both}'
-    + '@media (prefers-reduced-motion: reduce){.zy-fade-in{animation:none}}';
-  const st = document.createElement('style');
-  st.id = 'zy-fade-style';
-  st.textContent = css;
-  (document.head || document.documentElement).appendChild(st);
-
-  const marked = new WeakSet();
-  function watchMarkdown(records){
-  const selector='[class*="_markdownContent_"]';
-  function animate(element){
-    if(!element||marked.has(element)||!element.textContent.trim())return;
-    marked.add(element);
-    element.classList.add('zy-fade-in');
-  }
-  for(const record of records){
-    const parent=record.target.nodeType===1?record.target:record.target.parentElement;
-    const current=parent?.closest(selector);
-    if(current){animate(current);continue}
-    for(const added of record.addedNodes){
-      if(added.nodeType!==1)continue;
-      if(added.matches(selector))animate(added);
-      else added.querySelectorAll(selector).forEach(animate);
-    }
-  }
-}
-function prime() {
-    document.querySelectorAll('[class*="_markdownContent_"]').forEach(el => marked.add(el));
-  }
-  const start = () => {
-    prime();
-    const mo = new MutationObserver(watchMarkdown);
-    mo.observe(document.body, { childList: true, subtree: true, characterData: true });
-    
-  };
-  if (document.body) start();
-  else document.addEventListener('DOMContentLoaded', start, { once: true });
+  const style = document.createElement('style');
+  style.id = 'zy-fade-style';
+  style.textContent = `@media (prefers-reduced-motion: no-preference) {
+    [class*="_markdownContent_"] { animation: zyFadeUp 120ms ease-out; }
+    @keyframes zyFadeUp { from { opacity: .65 } }
+  }`;
+  (document.head || document.documentElement).appendChild(style);
 })();
 
 /* Zylo: official slash command registry entries */

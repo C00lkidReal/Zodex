@@ -4,14 +4,14 @@
 
 <h1 align="center">Zodex Desktop</h1>
 
-## What's new in 2.1.1
+## What's new in 2.1.2
 
-- Temporary 502/503 errors and interrupted streams can retry before output begins. Rate limits wait at least a minute, or longer if the provider requests it.
-- Use `/models` (or `/model`) and `/connect` for model and provider selection. Find the restored themes in Appearance.
-- New local profiles start as Guest automatically. The composer has more space for model names at Extra High.
-- Thanks to FJlevrais for the themes, sounds and command dialog designs. Automatic updates are planned for the next release.
+- Skydive loads on demand. Streaming chat uses a lighter animation and requests are parsed once.
+- Optional connection status shows recent provider responses. Temporary 503 failures get additional retries.
+- The effort picker includes Max. Use the version selector in What's New to review past releases.
+- Thanks to FJlevrais for themes, sounds and command dialog designs.
 
-**Before downloading:** [Installer source](installer/) | [Packaging script](installer/package.py) | [Build and verification guide](docs/VERIFY.md) | [Release and checksums](https://github.com/C00lkidReal/Zodex/releases/tag/v2.1.1)
+**Before downloading:** [Installer source](installer/) | [Packaging script](installer/package.py) | [Build and verification guide](docs/VERIFY.md) | [Release and checksums](https://github.com/C00lkidReal/Zodex/releases/tag/v2.1.2)
 
 This is an unsigned community build. The installer source and app changes are available here. The bundled desktop runtime includes prebuilt third-party binaries. Checksums verify file integrity, not publisher identity or safety.
 
@@ -32,12 +32,12 @@ Zodex Desktop is a **standalone full Codex desktop copy** with **BYOK** (bring y
 
 Grab the complete ready-to-run build from **[Releases](https://github.com/C00lkidReal/Zodex/releases/latest)**:
 
-- **`Zodex-Setup-v2.1.1-win64.exe`** (~583 MB) - classic Windows setup wizard (no Python, no patcher): Welcome -> Terms of Use & Rules -> Choose Install Location -> Installing -> Finish. Extracts the full app, creates Start Menu + desktop shortcuts (tick on Finish) and can launch it. Back works on every step.
-- **`Zodex-Desktop-v2.1.1-win64.zip`** (Windows x64, ~583 MB) - manual full Codex desktop application with the Zylo API tab, BYOK, commands and jailbreaks included.
+- **`Zodex-Setup-v2.1.2-win64.exe`** (~583 MB) - classic Windows setup wizard (no Python, no patcher): Welcome -> Terms of Use & Rules -> Choose Install Location -> Installing -> Finish. Extracts the full app, creates Start Menu + desktop shortcuts (tick on Finish) and can launch it. Back works on every step.
+- **`Zodex-Desktop-v2.1.2-win64.zip`** (Windows x64, ~583 MB) - manual full Codex desktop application with the Zylo API tab, BYOK, commands and jailbreaks included.
 
-**Option A - Setup Wizard:** run `Zodex-Setup-v2.1.1-win64.exe`, accept the Terms of Use & Rules, pick a folder (default `%LOCALAPPDATA%\Programs\Zodex`), click **Install**, then open **Settings -> Zylo API**.
+**Option A - Setup Wizard:** run `Zodex-Setup-v2.1.2-win64.exe`, accept the Terms of Use & Rules, pick a folder (default `%LOCALAPPDATA%\Programs\Zodex`), click **Install**, then open **Settings -> Zylo API**.
 
-**Option B - Manual ZIP:** extract the archive anywhere on your PC and run `Codex.exe` from the extracted `Zodex-Desktop-v2.1.1-win64` folder.
+**Option B - Manual ZIP:** extract the archive anywhere on your PC and run `Codex.exe` from the extracted `Zodex-Desktop-v2.1.2-win64` folder.
 
 Then:
 
@@ -162,7 +162,7 @@ Zodex works with any OpenAI-compatible endpoint. The default provider in the dem
 | `assets/logo.png` | Logo / Discord asset |
 | `installer/WizardUi.cs` | Shared classic Windows wizard UI (blue sidebar, white page, Back/Next/Cancel footer) |
 | `installer/ZodexSetupEngine.cs`, `installer/ZodexSetupWizard.cs` | Native C# (WinForms) standalone full-app Setup Wizard (`Zodex-Setup-*.exe`) |
-| `installer/build-setup.ps1` | Builds `Zodex-Setup-v2.1.1-win64.exe` from the full-app ZIP with the built-in .NET Framework `csc.exe` (no Python) |
+| `installer/build-setup.ps1` | Builds `Zodex-Setup-v2.1.2-win64.exe` from the full-app ZIP with the built-in .NET Framework `csc.exe` (no Python) |
 | `LEGAL.md` | Full Legal Notice, Terms of Use, Disclaimer and indemnification terms |
 | `LICENSE` | MIT license for original Zodex code only |
 
@@ -172,10 +172,10 @@ The Setup Wizard is a classic Windows wizard written in C# WinForms. It is built
 
 ```powershell
 cd installer
-.\build-setup.ps1 -Zip "D:\path\to\Zodex-Desktop-v2.1.1-win64.zip"
+.\build-setup.ps1 -Zip "D:\path\to\Zodex-Desktop-v2.1.2-win64.zip"
 ```
 
-Output: `installer\dist\Zodex-Setup-v2.1.1-win64.exe`. Run it for the wizard (Welcome -> Terms of Use & Rules -> Choose Install Location -> Installing -> Finish), or use `--install <folder> [--shortcuts]` for unattended extraction.
+Output: `installer\dist\Zodex-Setup-v2.1.2-win64.exe`. Run it for the wizard (Welcome -> Terms of Use & Rules -> Choose Install Location -> Installing -> Finish), or use `--install <folder> [--shortcuts]` for unattended extraction.
 
 ## Troubleshooting
 

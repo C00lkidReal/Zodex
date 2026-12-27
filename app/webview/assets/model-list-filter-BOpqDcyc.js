@@ -53,13 +53,15 @@ function zyloList(models, defaultModel) {
   const all = Array.isArray(models) ? models : [];
   const template = all.find(m => m && !m.hidden && /^gpt/i.test(String(m.id || m.model || ``)))
     || all.find(m => m && !m.hidden) || all[0] || {};
-  const efforts = Array.isArray(template.supportedReasoningEfforts) && template.supportedReasoningEfforts.length
+  const inherited = Array.isArray(template.supportedReasoningEfforts) && template.supportedReasoningEfforts.length
     ? template.supportedReasoningEfforts
     : [
         { reasoningEffort: `low`, description: `Fast responses with lighter reasoning` },
         { reasoningEffort: `medium`, description: `Balances speed and reasoning depth` },
         { reasoningEffort: `high`, description: `Greater reasoning depth for complex problems` },
       ];
+  const efforts = inherited.filter(option => !['xhigh','max'].includes(option.reasoningEffort));
+  efforts.push({reasoningEffort:'xhigh',description:'Extra High'}, {reasoningEffort:'max',description:'Max'});
   const enabled = zyloEnabledIds();
   defaultModel = configuredModel || defaultModel;
   return enabled.map(m => ({

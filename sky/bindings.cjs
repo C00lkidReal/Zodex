@@ -1,6 +1,6 @@
 const fs=require('node:fs')
 module.exports=(registry,file,handlers)=>{
-  const defaults={voice:'Control+Space',screen:'Control+Alt+Space'}
+  const defaults={voice:'Control+Space'}
   const valid=value=>typeof value==='string'&&(!value||/^(Control|Alt|Control\+Shift|Alt\+Shift|Control\+Alt|Control\+Alt\+Shift)\+(Space|[A-Z0-9]|F[1-9]|F1[0-2])$/.test(value))
   const saved={...defaults},active={}
   let stored={}
@@ -20,7 +20,6 @@ module.exports=(registry,file,handlers)=>{
     if(typeof name!=='string'||!Object.hasOwn(defaults,name))return state('Unknown shortcut.')
     const key=data.reset?defaults[name]:data.key
     if(!valid(key))return state('Invalid shortcut.')
-    if(key&&key===saved[name==='voice'?'screen':'voice'])return state('Already assigned to Skydive.')
     const old=active[name]
     if(key===old&&key===saved[name])return state()
     if(!register(name,key))return state('Shortcut unavailable. Try another combination.')

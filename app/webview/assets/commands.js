@@ -124,6 +124,31 @@
     await window.zyPicker(false,model);
   }
   window.__zyToast = toast;
+  let connecting=false;
+  window.zyStudio=async function(){
+    if(connecting)return;
+    const manager=globalThis.zyloLocalManager;
+    if(!manager)return toast('Open a local chat and try /zrbx again.',true);
+    connecting=true;
+    try{
+      toast('Checking Roblox Studio...');
+      const {command}=await (await fetch(API+'/studio-connector',{method:'POST'})).json();
+      if(!command)return toast('Install or update Roblox Studio, then run /zrbx again. No signed Studio connector found.',true);
+      const server='roblox_studio';
+      const {config,version}=await manager.sendRequest('config/read',{includeLayers:false});
+      const existing=config.mcp_servers?.[server];
+      if(existing && (existing.enabled===false || existing.command!==command))return toast('A different or disabled roblox_studio setup exists. Check MCP settings.',true);
+      if(!existing)await manager.sendRequest('config/value/write',{keyPath:'mcp_servers.'+server,value:{command},mergeStrategy:'upsert',expectedVersion:version});
+      await manager.sendRequest('config/mcpServer/reload',null);
+      for(let attempt=0;attempt<8;attempt++){
+        await new Promise(resolve=>setTimeout(resolve,750));
+        const {data}=await manager.sendRequest('mcpServerStatus/list',{cursor:null,limit:100,detail:'full'});
+        if(data.some(entry=>entry.name===server && entry.tools?.list_place))return toast('Studio tools ready. Open a place in Roblox Studio and approve access if prompted.');
+      }
+      toast('Studio configured. Open Studio, approve access and retry /zrbx.',true);
+    }catch{toast('Could not verify Studio tools. Check MCP settings and retry /zrbx.',true)}
+    finally{connecting=false}
+  };
 
   window.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing) return;
@@ -132,13 +157,15 @@
     const editable = el.tagName === 'TEXTAREA' || el.isContentEditable;
     if (!editable) return;
     const txt = editorText(el).trim();
-    const m = txt.match(/^\/(model|models|connect)(\s|$)/i);
+    const m = txt.match(/^\/(model|models|connect|zrbx)(\s|$)/i);
     if (!m) return;
     ev.preventDefault();
     ev.stopImmediatePropagation();
     const cmd = m[1].toLowerCase() === 'models' ? 'model' : m[1].toLowerCase();
     const args = txt.replace(/^\/[a-z]+\s*/i, '').split(/\s+/).filter(Boolean);
+    if(cmd==='zrbx' && args.length)return toast('Use /zrbx alone to set up Studio.',true);
     clearEditor(el);
+    if(cmd==='zrbx')return window.zyStudio();
     if (cmd === 'model') {
       handleModel(args).catch(() => toast('Zylo server not reachable', true));
       return;
@@ -149,7 +176,8 @@
     }
   }, true);
 })();
-  globalThis.__ZY_CMDS = [...(globalThis.__ZY_CMDS||[]).filter(c=>!['model','connect'].includes(c.id)),
+  globalThis.__ZY_CMDS = [...(globalThis.__ZY_CMDS||[]).filter(c=>!['model','connect','zrbx'].includes(c.id)),
+    {id:'zrbx',title:'zrbx',description:'Set up Roblox Studio tools',requiresEmptyComposer:false,enabled:true,onSelect:()=>window.zyStudio()},
     {id:'model',title:'Model',description:'Choose a provider and model',requiresEmptyComposer:false,enabled:true,onSelect:()=>window.zyPicker()},
     {
       id: 'connect',

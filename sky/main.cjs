@@ -2,9 +2,7 @@ const {app,BrowserWindow,globalShortcut,ipcMain,screen}=require('electron')
 const path=require('path'), fs=require('fs'), {spawn}=require('child_process')
 const home=path.join(require('os').homedir(),'.zodex-sky')
 fs.mkdirSync(home,{recursive:true})
-const vision=require('./vision.cjs')
-const brain=require('./brain.cjs')
-const plan=require('./plan.cjs')
+let vision,brain,plan,speech
 const PYTHON=process.env.SKY_PYTHON||path.join(process.env.LOCALAPPDATA||'','Programs','Python','Python312','python.exe')
 let selectedDisplay=null
 let overlay,child,worker=null,workerSeq=0,phase='idle',generation=0,timer,last=0,dictation=null
@@ -68,8 +66,7 @@ function toggle(target=null,withScreen=false){
   show('listening',selectedDisplay?'Listening + screen':'Listening')
 }
 exports.toggle=toggle
-const speech=require('./speech.cjs')
-app.on('will-quit',()=>{try{worker?.kill()}catch{};speech.stop()})
+app.on('will-quit',()=>{try{worker?.kill()}catch{};speech?.stop()})
 app.on('before-quit',()=>{try{fs.rmSync(historyFile,{force:true})}catch{}})
 
 function pyExe(){return fs.existsSync(PYTHON)?PYTHON:'python'}
@@ -337,13 +334,13 @@ async function answer(bytes){
 }
 
 app.whenReady().then(async()=>{
-  try{app.setAccessibilitySupportEnabled(true)}catch{}
   require('electron').session.defaultSession.registerPreloadScript({type:'frame',filePath:path.join(__dirname,'chat.cjs')})
   const launchers=new WeakMap()
   function openSkydive(){
     const windows=BrowserWindow.getAllWindows().filter(win=>!win.isDestroyed()&&launchers.has(win.webContents)&&win.webContents.getURL().startsWith('app://'))
     const target=windows.find(win=>win.isFocused())||windows.find(win=>win.isVisible())||windows[0]
     if(!target)return
+    if(launchers.get(target.webContents))return ensureOverlay().then(()=>toggle(null,true)).catch(error=>report('Overlay setup failed '+error.name))
     if(!launchers.get(target.webContents)){
       if(target.isMinimized())target.restore()
       target.show()
@@ -351,12 +348,13 @@ app.whenReady().then(async()=>{
     }
     target.webContents.send('sky-open')
   }
-  const shortcuts=require('./bindings.cjs')(globalShortcut,path.join(home,'shortcuts.json'),{voice:openSkydive,screen:()=>toggle(null,true)})
+  const shortcuts=require('./bindings.cjs')(globalShortcut,path.join(home,'shortcuts.json'),{voice:openSkydive})
   ipcMain.handle('sky-control',async(event,action,data)=>{
     if(event.senderFrame!==event.sender.mainFrame||!event.senderFrame.url.startsWith('app://'))return
+    if(['dictate','ask','devices'].includes(action))await ensureOverlay()
     if(action==='dictate')return toggle(event.sender)
     if(action==='open-ready'){launchers.set(event.sender,false);return}
-    if(action==='ask'){launchers.set(event.sender,true);return toggle()}
+    if(action==='ask'){launchers.set(event.sender,true);return toggle(null,true)}
     if(action==='prefs')return prefs
     if(action==='shortcuts')return shortcuts(data)
     if(action==='devices')return overlay.webContents.executeJavaScript('listMicrophones()',true)
@@ -366,18 +364,8 @@ app.whenReady().then(async()=>{
       return true
     }
   })
-  fs.mkdirSync(path.join(home,'voice'),{recursive:true})
-  overlay=new BrowserWindow({width:440,height:170,transparent:true,frame:false,movable:true,show:false,focusable:false,resizable:false,skipTaskbar:true,alwaysOnTop:true,hasShadow:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),partition:'persist:skydive',sandbox:true,contextIsolation:true}})
-  overlay.on('moved',rememberPosition)
-  overlay.on('hide',rememberPosition)
-  overlay.setAlwaysOnTop(true,'floating')
-  overlay.webContents.on('will-navigate',event=>event.preventDefault())
-  overlay.webContents.setWindowOpenHandler(()=>({action:'deny'}))
-  const isolated=overlay.webContents.session
-  isolated.setPermissionCheckHandler((contents,permission,origin,details)=>contents===overlay.webContents&&permission==='media'&&details.mediaType!=='video')
-  isolated.setPermissionRequestHandler((contents,permission,done,details)=>done(contents===overlay.webContents&&permission==='media'&&!details.mediaTypes?.includes('video')))
   ipcMain.on('sky-action',(event,action,data)=>{
-    if(event.sender!==overlay.webContents)return
+    if(event.sender!==overlay?.webContents)return
     if(action==='close')close()
     if(action==='mic'&&typeof data?.deviceId==='string'){
       prefs={deviceId:data.deviceId,label:typeof data?.label==='string'?data.label:'',language:prefs.language||'auto'}
@@ -388,14 +376,42 @@ app.whenReady().then(async()=>{
     if(action==='audio')answer(data)
     if(action==='error')show('answer',data)
   })
-  await overlay.loadFile(path.join(__dirname,'index.html'))
-
-  if(!fs.existsSync(settingsFile)&&!app.commandLine.hasSwitch('use-fake-device-for-media-stream')){
-    const usb=await overlay.webContents.executeJavaScript('findUsbInput()').catch(()=>null)
-    if(usb){
-      prefs={deviceId:usb.deviceId,label:usb.label,language:prefs.language||'auto'}
-      fs.writeFileSync(settingsFile,JSON.stringify(prefs))
-      report('Default mic: '+usb.label)
-    }else prefs.preferUsb=true
+  let loading
+  function ensureOverlay(){
+    if(!loading)loading=createOverlay().catch(error=>{
+      loading=null
+      if(overlay&&!overlay.isDestroyed())overlay.destroy()
+      overlay=null
+      throw error
+    })
+    return loading
   }
+  async function createOverlay(){
+    vision=require('./vision.cjs')
+    brain=require('./brain.cjs')
+    plan=require('./plan.cjs')
+    speech=require('./speech.cjs')
+    try{app.setAccessibilitySupportEnabled(true)}catch{}
+    fs.mkdirSync(path.join(home,'voice'),{recursive:true})
+    overlay=new BrowserWindow({width:440,height:170,transparent:true,frame:false,movable:true,show:false,focusable:false,resizable:false,skipTaskbar:true,alwaysOnTop:true,hasShadow:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),partition:'persist:skydive',sandbox:true,contextIsolation:true}})
+    overlay.on('moved',rememberPosition)
+    overlay.on('hide',rememberPosition)
+    overlay.setAlwaysOnTop(true,'floating')
+    overlay.webContents.on('will-navigate',event=>event.preventDefault())
+    overlay.webContents.setWindowOpenHandler(()=>({action:'deny'}))
+    const isolated=overlay.webContents.session
+    isolated.setPermissionCheckHandler((contents,permission,origin,details)=>contents===overlay.webContents&&permission==='media'&&details.mediaType!=='video')
+    isolated.setPermissionRequestHandler((contents,permission,done,details)=>done(contents===overlay.webContents&&permission==='media'&&!details.mediaTypes?.includes('video')))
+    await overlay.loadFile(path.join(__dirname,'index.html'))
+
+    if(!fs.existsSync(settingsFile)&&!app.commandLine.hasSwitch('use-fake-device-for-media-stream')){
+      const usb=await overlay.webContents.executeJavaScript('findUsbInput()').catch(()=>null)
+      if(usb){
+        prefs={deviceId:usb.deviceId,label:usb.label,language:prefs.language||'auto'}
+        fs.writeFileSync(settingsFile,JSON.stringify(prefs))
+        report('Default mic: '+usb.label)
+      }else prefs.preferUsb=true
+    }
+  }
+  if(app.commandLine.hasSwitch('use-fake-device-for-media-stream'))await ensureOverlay()
 }).catch(error=>report('Overlay setup failed '+error.name))

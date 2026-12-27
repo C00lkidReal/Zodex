@@ -240,7 +240,7 @@
         + 'requires_openai_auth = false\nrequest_max_retries = 6\nstream_max_retries = 6\n'
         + '\n[model_providers.' + pid + '.http_headers]\n'
         + 'User-Agent = ' + tomlStr(ua) + '\n';
-      fs.writeFileSync(cfgPath, out, 'utf8');
+      if (old !== out) fs.writeFileSync(cfgPath, out, 'utf8');
     }
     var discord = (function () {
       var net = require('net');
@@ -413,7 +413,7 @@ function skyNotify({kind,model,effort,title,audio}) {
   if(kind!=='model'&&!Object.hasOwn(titles,kind))return;
   if(typeof model==='string'&&/^[a-z0-9._-]{1,60}$/i.test(model)){
     activeModel=model;
-    activeEffort=({low:'Low',medium:'Medium',high:'High',xhigh:'Extra High'})[effort]||'';
+    activeEffort=({low:'Low',medium:'Medium',high:'High',xhigh:'Extra High',max:'Max'})[effort]||'';
     discord.apply(readSettings());
   }
   if(kind==='model')return;
@@ -456,6 +456,21 @@ var skyTimer,activeModel,activeEffort;
       function numberOption(value, fallback) {
         const n = Number(value);
         return value !== undefined && value !== null && value !== '' && isFinite(n) && n >= 0 ? n : fallback;
+      }
+      const recent = [], pending = new Map();
+      let lastModel = '';
+      function health() {
+        const now = Date.now();
+        const samples = recent.filter(item => item.model === lastModel && now-item.time < 120000).slice(-5);
+        const live = [...pending.values()].filter(item => item.model === lastModel);
+        const good = samples.filter(item => item.code === 200);
+        const mean = good.length ? Math.round(good.reduce((sum,item)=>sum+item.ms,0)/good.length) : null;
+        const waiting = live.some(item=>!item.reply);
+        const slow = live.some(item=>!item.reply && now-item.start>8000) || mean>8000;
+        const state = samples.length && samples.every(item=>item.code===503) ? 'red' :
+          slow || good.length<samples.length ? 'yellow' : good.length ? 'green' : 'gray';
+        return {state, model:lastModel, mean, waiting, active:live.length, total:samples.length, good:good.length,
+          retries:Math.max(0,...live.map(item=>item.retries)), slow};
       }
       const RETRY_429_MS = numberOption(opts.retry429Ms !== undefined ? opts.retry429Ms : env.ZODEX_RELAY_429_MS, 60000);
       const FIRST_EVENT_MS = numberOption(opts.firstEventMs !== undefined ? opts.firstEventMs : env.ZODEX_RELAY_FIRST_EVENT_MS, 90000);
@@ -555,12 +570,18 @@ var skyTimer,activeModel,activeEffort;
         }
         const chunks = [];
         try { for await (const chunk of request) chunks.push(chunk); } catch (e) { try { response.destroy(); } catch (e2) {} return; }
-        const body = Buffer.concat(chunks);
+        const body = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks);
+        chunks.length = 0;
         const routePath = route.split('?')[0];
         const streamingRoute = request.method === 'POST' && (routePath === '/responses' || routePath === '/responses/compact' || routePath === '/chat/completions');
-        const streamRequested = /\/responses(?:\/compact)?$/.test(routePath) || /\/chat\/completions$/.test(routePath)
-          ? (function () { try { return JSON.parse(body.toString('utf8')).stream === true; } catch (e) { return false; } })()
-          : false;
+        let streamRequested = false, model = '';
+        if (streamingRoute) {
+          try {
+            const payload = JSON.parse(body.toString('utf8'));
+            streamRequested = payload.stream === true;
+            model = String(payload.model || '').slice(0,80);
+          } catch {}
+        }
 
         const headers = {};
         for (const key of Object.keys(request.headers)) headers[key] = request.headers[key];
@@ -575,11 +596,25 @@ var skyTimer,activeModel,activeEffort;
           return msg || ('HTTP ' + statusCode);
         }
 
+        if (streamingRoute) {
+          lastModel = model;
+          pending.set(response,{model,start:Date.now(),retries:0});
+          response.once('close',()=>pending.delete(response));
+        }
+        function observe(code) {
+          const item = pending.get(response);
+          if (!item || item.recorded) return;
+          item.recorded = true;
+          item.reply = code===200;
+          const time = Date.now();
+          recent.push({model,code,time,ms:time-item.start});
+          if (recent.length>50) recent.shift();
+        }
         // Plain pass-through for GETs, non-generative POSTs, and when the relay is disabled.
         if (!streamingRoute || !enabled) {
           let finishedPlain = false;
           function plainFail() {
-            if (finishedPlain) return; finishedPlain = true;
+            if (finishedPlain) return; finishedPlain = true; observe(502);
             if (response.destroyed) return;
             if (response.headersSent) { try { response.destroy(); } catch (e) {} }
             else { try { response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' }); response.end('Provider connection failed'); } catch (e) {} }
@@ -591,6 +626,8 @@ var skyTimer,activeModel,activeEffort;
               finishedPlain = true;
               try { response.writeHead(reply.statusCode || 502, reply.headers); } catch (e) {}
               reply.on('error', function () { try { response.destroy(); } catch (e) {} });
+              if (reply.statusCode>=400) observe(reply.statusCode);
+              else reply.once('data',()=>observe(200));
               reply.pipe(response);
             });
             probe.on('error', plainFail);
@@ -609,7 +646,7 @@ var skyTimer,activeModel,activeEffort;
         let keepaliveTimer = null;
         let stopAttempt = function () {};
         let backoff = BACKOFF_MS;
-        let attemptCount = 0;
+        let attemptCount = 0, retries503 = 0;
         let sawChatFinish = false;
 
         function clientWrite(text) {
@@ -667,6 +704,10 @@ var skyTimer,activeModel,activeEffort;
         }
         function scheduleRetry(delayMs, reason) {
           if (finished) return;
+          const unavailable = /\b503\b/.test(reason);
+          observe(unavailable ? 503 : 0);
+          if (unavailable && retries503>=10) return emitFailed('http_503','Service unavailable (503) after 10 retries.');
+          if (unavailable && pending.has(response)) pending.get(response).retries = ++retries503;
           if (committed) return emitFailed('partial_response', 'Connection lost after output started. Automatic replay stopped to avoid duplicate actions.');
           if (rateLimit.test(reason)) delayMs = Math.max(delayMs, RETRY_429_MS);
           stopAttempt();
@@ -706,6 +747,7 @@ var skyTimer,activeModel,activeEffort;
         function startAttempt() {
           if (finished) return;
           attemptCount++;
+          pending.set(response,{model,start:Date.now(),retries:retries503});
           let active = true;
           let done = false;       // this attempt reached a decision
           let gotContent = false;
@@ -762,6 +804,7 @@ var skyTimer,activeModel,activeEffort;
               if (!active || done || finished) { try { reply.resume(); } catch (e) {} return; }
               res = reply;
               const status = reply.statusCode || 0;
+              if (status>=400) observe(status);
 
               if (retryableStatus(status)) {
                 const hint = retryAfterMs(reply.headers, -1);
@@ -820,6 +863,7 @@ var skyTimer,activeModel,activeEffort;
                     const err = j && (j.error || (j.response && j.response.error) || (j.type === 'response.failed' ? j : null));
                     if (err && isRetryableError(err)) retryReason = 'error body: ' + errorInfo(err).message;
                   } catch (e) {}
+                  if (!retryReason) observe(200);
                   if (retryReason) { done = true; scheduleRetry(backoff, retryReason); backoff = nextBackoff(backoff); return; }
                   if (!headersSent) {
                     done = true; finished = true; releaseWaiting(); clearKeepalive();
@@ -890,6 +934,7 @@ var skyTimer,activeModel,activeEffort;
                 done = true; scheduleRetry(Math.max(backoff,retryAfterMs(res.headers,0)), info.reason || 'upstream error'); backoff = nextBackoff(backoff);
                 return;
               }
+              observe(info.kind==='error' ? 0 : 200);
               if (lifecycle) { clientWrite(lifecycle); lifecycle = ''; }
               if (info.kind === 'terminal') {
                 markContent(); committed = true;
@@ -934,10 +979,11 @@ var skyTimer,activeModel,activeEffort;
       function setEndpoint(value) {
         const next = clean(value);
         if (!/^https?:\/\//i.test(next)) return;
+        if (endpoint!==next) {recent.length=0; lastModel='';}
         endpoint = next;
       }
       return {
-        server: server,
+        health, server: server,
         prefix: prefix,
         set: function (value) {
           enabled = !!value;
@@ -972,6 +1018,33 @@ var skyTimer,activeModel,activeEffort;
       req.on('end', function () {
         try {
           var u = new URL(req.url, 'http://127.0.0.1');
+          if(u.pathname==='/studio-connector'&&req.method==='POST'){
+            const discover = String.raw`
+              $ErrorActionPreference='Stop'
+              $launcher=Join-Path $env:LOCALAPPDATA 'Roblox\mcp.bat'
+              $folder=Get-ItemPropertyValue 'HKCU:\Software\Roblox\RobloxStudio' ContentFolder -ErrorAction SilentlyContinue
+              $paths=@(
+                if(Test-Path -LiteralPath $launcher){
+                  if((Get-Content -LiteralPath $launcher -Raw) -match '"([A-Za-z]:\\[^"\r\n]+\\StudioMCP\.exe)"'){$Matches[1]}
+                }
+                if($folder){Join-Path $folder '..\StudioMCP.exe'}
+                Get-ChildItem "$env:LOCALAPPDATA\Roblox\Versions\*\StudioMCP.exe" -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -ExpandProperty FullName
+              )
+              foreach($candidate in $paths){
+                if(!(Test-Path -LiteralPath $candidate -PathType Leaf)){continue}
+                $file=(Get-Item -LiteralPath $candidate).FullName
+                $signature=Get-AuthenticodeSignature -LiteralPath $file
+                if($signature.Status -eq 'Valid' -and $signature.SignerCertificate.Subject -match '^CN="?Roblox Corporation"?,'){
+                  [Console]::OutputEncoding=[Text.Encoding]::UTF8
+                  Write-Output $file
+                  break
+                }
+              }`;
+            require('child_process').execFile(path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-NonInteractive','-Command',discover],{windowsHide:true,timeout:15000},(error,stdout)=>{
+              res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
+              res.end(JSON.stringify({command:error?'':stdout.trim()}));
+            });return;
+          }
           if(u.pathname==='/sky-status'&&req.method==='POST'){skyNotify(JSON.parse(body));res.writeHead(204);res.end();return;}
 if(u.pathname==='/sky'&&req.method==='POST'){sky.toggle();res.writeHead(204);res.end();return;}
           if (u.pathname === '/profile' && req.method === 'GET') {
@@ -979,6 +1052,10 @@ if(u.pathname==='/sky'&&req.method==='POST'){sky.toggle();res.writeHead(204);res
             res.writeHead(200, { 'content-type': 'application/json' });
             res.end(JSON.stringify({ email: ps.account, planType: ps.plan }));
             return;
+          }
+          if (u.pathname === '/relay-health' && req.method === 'GET') {
+            res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
+            res.end(JSON.stringify(zyloRelay?.health() || {state:'gray'})); return;
           }
           if (u.pathname === '/config' && req.method === 'GET') {
             var cfgOut = readSettings();

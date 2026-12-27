@@ -3,8 +3,8 @@
 # Python at runtime or build time.
 #
 # Usage:
-#   .\build-setup.ps1 -Zip "D:\path\to\Zodex-Desktop-v2.1.1-win64.zip"
-# Output: installer\dist\Zodex-Setup-v2.1.1-win64.exe
+#   .\build-setup.ps1 -Zip "D:\path\to\Zodex-Desktop-v2.1.2-win64.zip"
+# Output: installer\dist\Zodex-Setup-v2.1.2-win64.exe
 param(
     [Parameter(Mandatory = $true)]
     [string]$Zip
@@ -22,7 +22,7 @@ if (-not $csc) { throw 'csc.exe (.NET Framework 4.x) not found' }
 
 $dist = Join-Path $PSScriptRoot 'dist'
 if (-not (Test-Path $dist)) { New-Item -ItemType Directory -Path $dist -Force | Out-Null }
-$out = Join-Path $dist 'Zodex-Setup-v2.1.1-win64.exe'
+$out = Join-Path $dist 'Zodex-Setup-v2.1.2-win64.exe'
 if (Test-Path $out) { Remove-Item $out -Force }
 
 $icon = Join-Path $PSScriptRoot 'app.ico'
