@@ -22,10 +22,146 @@
     const sky = require(path.join(process.resourcesPath,'sky','main.cjs'));
     var cfgPath = path.join(dir, 'config.toml');
     var profPath = path.join(dir, 'zylo-settings.json');
+    // Trust certificates from the Windows certificate store for provider HTTPS requests.
+    try {
+      var ztls = require('node:tls');
+      if (typeof ztls.getCACertificates === 'function' && typeof ztls.setDefaultCACertificates === 'function') {
+        var zca = ztls.getCACertificates('default').concat(ztls.getCACertificates('system'));
+        ztls.setDefaultCACertificates(Array.from(new Set(zca)));
+      }
+    } catch (e) {}
+    var DEFAULT_PROVIDER = { id: 'xingchiapi', name: 'Xingchi API', baseUrl: 'https://xingchiapi.com/v1', apiKey: '', userAgent: 'codex_cli_rs/26.616.81150', wireApi: 'responses' };
+    var MODEL_IDS = ['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6-sol'];
+    var MODEL_LABELS = { 'gpt-6.3-astra': 'GPT-6.3 Astra', 'gpt-6.2-astra': 'GPT-6.2 Astra', 'gpt-6-astra': 'GPT-6 Astra', 'gpt-6.2-sol': 'GPT-6.2 Sol', 'gpt-6.1-sol': 'GPT-6.1 Sol', 'gpt-6-sol': 'GPT-6 Sol' };
+    var providerPath = path.join(dir, 'zodex-provider.json');
+    var CATALOG_PATH = path.join(dir, 'zodex-models.json');
+    var profilesPath = path.join(dir, 'zodex-profiles.json');
+    function cleanUrl(v) { return String(v == null ? '' : v).trim().replace(/\/+$/, ''); }
+    function readCatalogs() {
+      try { var c = JSON.parse(fs.readFileSync(CATALOG_PATH, 'utf8')); return c && typeof c === 'object' ? c : {}; } catch (e) { return {}; }
+    }
+    function writeCatalog(id, provider, models) {
+      var all = readCatalogs();
+      all[id] = { provider: provider, models: models };
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(CATALOG_PATH, JSON.stringify(all, null, 2), 'utf8');
+    }
+    function validId(id) { return typeof id === 'string' && /^[^,\s\x00-\x1f]{1,512}$/.test(id.trim()); }
+    function allModelIds(id) {
+      var key = id || readProvider().id;
+      var c = readCatalogs()[key];
+      if (c && Array.isArray(c.models) && c.models.length) {
+        var out = [];
+        for (var i = 0; i < c.models.length; i++) if (validId(c.models[i]) && out.indexOf(c.models[i].trim()) < 0) out.push(c.models[i].trim());
+        if (out.length) return out;
+      }
+      return MODEL_IDS.slice();
+    }
+    function readProvider() {
+      var p = null;
+      try { p = JSON.parse(fs.readFileSync(providerPath, 'utf8')); } catch (e) {}
+      if (!p || typeof p !== 'object') {
+        var legacy = {};
+        try { legacy = JSON.parse(fs.readFileSync(profPath, 'utf8')); } catch (e) {}
+        p = { id: DEFAULT_PROVIDER.id, name: DEFAULT_PROVIDER.name, wireApi: DEFAULT_PROVIDER.wireApi,
+          baseUrl: typeof legacy.baseUrl === 'string' && legacy.baseUrl.trim() ? legacy.baseUrl : DEFAULT_PROVIDER.baseUrl,
+          apiKey: typeof legacy.apiKey === 'string' ? legacy.apiKey : '',
+          userAgent: typeof legacy.userAgent === 'string' && legacy.userAgent.trim() ? legacy.userAgent : DEFAULT_PROVIDER.userAgent };
+      }
+      var out = {};
+      for (var k in DEFAULT_PROVIDER) out[k] = (typeof p[k] === 'string' && p[k].trim()) ? p[k].trim() : DEFAULT_PROVIDER[k];
+      if (!/^[a-z0-9_]{1,64}$/.test(out.id)) out.id = DEFAULT_PROVIDER.id;
+      out.baseUrl = cleanUrl(out.baseUrl) || DEFAULT_PROVIDER.baseUrl;
+      if (out.wireApi !== 'chat') out.wireApi = 'responses';
+      return out;
+    }
+    function writeProvider(p) {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(providerPath, JSON.stringify(p, null, 2), 'utf8');
+    }
+    function discover(baseUrl, apiKey, userAgent, wireApi) {
+      return new Promise(function (resolve, reject) {
+        var base = cleanUrl(baseUrl);
+        var m = base.match(/^https?:\/\/[^\/]+/i);
+        if (!m) { reject(new Error('Enter a valid http(s) Base URL')); return; }
+        var rootUrl = m[0];
+        var candidates = [base + '/models', rootUrl + '/v1/models', rootUrl + '/models'];
+        var seen = {};
+        candidates = candidates.filter(function (u) { if (seen[u]) return false; seen[u] = true; return true; });
+        var idx = 0;
+        function next() {
+          if (idx >= candidates.length) { reject(new Error('No /models endpoint responded. Check the Base URL and API key.')); return; }
+          var url = candidates[idx++];
+          var parsed;
+          try { parsed = new URL(url); } catch (e) { next(); return; }
+          var headers = { Accept: 'application/json', 'User-Agent': userAgent || DEFAULT_PROVIDER.userAgent };
+          if (apiKey) headers.Authorization = 'Bearer ' + apiKey;
+          var mod = parsed.protocol === 'https:' ? require('https') : http;
+          var req = mod.request({ hostname: parsed.hostname, port: parsed.port || undefined, path: parsed.pathname, method: 'GET', headers: headers, timeout: 8000 }, function (res) {
+            var text = '';
+            res.setEncoding('utf8');
+            res.on('data', function (c) { if (text.length < 4000000) text += c; });
+            res.on('end', function () {
+              if (res.statusCode < 200 || res.statusCode >= 300) { next(); return; }
+              var data;
+              try { data = JSON.parse(text); } catch (e) { next(); return; }
+              if (!data) return next();
+              var rows = Array.isArray(data) ? data : (Array.isArray(data.data) ? data.data : (Array.isArray(data.models) ? data.models : []));
+              var ids = [];
+              for (var i = 0; i < rows.length; i++) {
+                var row = rows[i];
+                var id = typeof row === 'string' ? row : (row && (row.id || row.name || row.model));
+                if (validId(id) && ids.indexOf(id.trim()) < 0) ids.push(id.trim());
+              }
+              if (!ids.length) { next(); return; }
+              resolve({ url: url, baseUrl: url.slice(0, -7), models: ids, wireApi: wireApi || 'responses' });
+            });
+          });
+          req.on('timeout', function () { req.destroy(); });
+          req.on('error', function () { next(); });
+          req.end();
+        }
+        next();
+      });
+    }
+    function parseEnabledModels(v, known) {
+      var raw = String(v || '').split(',');
+      var list = known || allModelIds();
+      var out = [];
+      for (var i = 0; i < raw.length; i++) {
+        var id = raw[i].trim();
+        if (list.indexOf(id) >= 0 && out.indexOf(id) < 0) out.push(id);
+      }
+      return out.length ? out : list.slice();
+    }
+    function sanitizeSettings(o) {
+      o = o || {};
+      var prov = o.provider || readProvider();
+      var known = allModelIds(prov.id);
+      var en = parseEnabledModels(o.enabledModels, known);
+      o.enabledModels = en.join(',');
+      if (known.indexOf(o.model) < 0 || en.indexOf(o.model) < 0) o.model = en[0] || prov.model || known[0] || MODEL_IDS[0];
+      return o;
+    }
+    function profiles() {
+      var list = { xingchiapi: { id: DEFAULT_PROVIDER.id, name: DEFAULT_PROVIDER.name, baseUrl: DEFAULT_PROVIDER.baseUrl, model: MODEL_IDS[0], wireApi: DEFAULT_PROVIDER.wireApi } };
+      try { var saved = JSON.parse(fs.readFileSync(profilesPath, 'utf8')); if (saved && typeof saved === 'object') Object.assign(list, saved); } catch (e) {}
+      var current = readProvider();
+      var st = readSettings();
+      list[current.id] = Object.assign({}, list[current.id] || {}, current, { model: st.model, enabledModels: st.enabledModels });
+      return list;
+    }
+    function publicProvider(p) {
+      p = p || {};
+      var id = p.id || DEFAULT_PROVIDER.id;
+      return { id: id, name: p.name || DEFAULT_PROVIDER.name, baseUrl: cleanUrl(p.baseUrl || DEFAULT_PROVIDER.baseUrl), model: p.model || MODEL_IDS[0], wireApi: p.wireApi === 'chat' ? 'chat' : 'responses', models: allModelIds(id) };
+    }
     var DEFAULTS = {retry503:'on',
       baseUrl: 'https://xingchiapi.com/v1',
       apiKey: '',
       model: 'gpt-6.3-astra',
+      enabledModels: 'gpt-6.3-astra,gpt-6.2-astra,gpt-6-astra,gpt-6.2-sol,gpt-6.1-sol,gpt-6-sol',
+      wireApi: 'responses',
       imageModel: 'gpt-image-2.5-sunburst',
       imageSize: 'auto',
       userAgent: 'codex_cli_rs/26.616.81150',
@@ -46,14 +182,19 @@
         var j = JSON.parse(fs.readFileSync(profPath, 'utf8'));
         for (var k2 in DEFAULTS) if (typeof j[k2] === 'string') o[k2] = j[k2];
       } catch (e) {}
-      if(!/^gpt-6(?:[.-]|$)/.test(o.model))o.model=DEFAULTS.model;
-if(!o.discordClientId)o.discordClientId=DEFAULTS.discordClientId;
-return o;
+      var prov = readProvider();
+      o.baseUrl = cleanUrl(prov.baseUrl);
+      o.apiKey = prov.apiKey;
+      o.userAgent = prov.userAgent;
+      o.wireApi = prov.wireApi;
+      if(!o.discordClientId)o.discordClientId=DEFAULTS.discordClientId;
+      return sanitizeSettings(o);
     }
     function tomlStr(v) {
       return JSON.stringify(String(v == null ? '' : v));
     }
     function writeConfig(s) {
+      s = sanitizeSettings(s);
       fs.mkdirSync(dir, { recursive: true });
       var old = '';
       try { old = fs.readFileSync(cfgPath, 'utf8'); } catch (e) {}
@@ -61,6 +202,8 @@ return o;
         if (old && !fs.existsSync(cfgPath + '.bak-zylo')) fs.writeFileSync(cfgPath + '.bak-zylo', old);
       } catch (e) {}
       // Keep everything the app wrote; only replace our keys and provider block.
+      var prov = s.provider || readProvider();
+      var pid = /^[a-z0-9_]{1,64}$/.test(prov.id || '') ? prov.id : DEFAULT_PROVIDER.id;
       var keep = [];
       var seenSection = false;
       var skipping = false;
@@ -72,24 +215,31 @@ return o;
         if (sec) {
           seenSection = true;
           var name = sec[1].trim();
-          skipping = name === 'model_providers.xingchiapi' || name.indexOf('model_providers.xingchiapi.') === 0;
+          skipping = name === 'model_providers.xingchiapi' || name.indexOf('model_providers.xingchiapi.') === 0
+            || name.indexOf('model_providers.zylo_') === 0
+            || name === 'model_providers.' + pid || name.indexOf('model_providers.' + pid + '.') === 0;
         }
         if (skipping) continue;
         if (!seenSection && /^\s*(model|model_provider)\s*=/.test(line)) continue;
         keep.push(line);
       }
       var body = keep.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+      var pname = String(prov.name || DEFAULT_PROVIDER.name).trim() || DEFAULT_PROVIDER.name;
+      var baseUrl = cleanUrl(prov.baseUrl || s.baseUrl || DEFAULT_PROVIDER.baseUrl);
+      var apiKey = prov.apiKey != null ? prov.apiKey : (s.apiKey || '');
+      var ua = prov.userAgent || s.userAgent || DEFAULT_PROVIDER.userAgent;
+      var wire = prov.wireApi === 'chat' ? 'chat' : 'responses';
       var out = 'model = ' + tomlStr(s.model) + '\n'
-        + 'model_provider = "xingchiapi"\n'
+        + 'model_provider = ' + tomlStr(pid) + '\n'
         + (body ? body + '\n' : '')
-        + '\n[model_providers.xingchiapi]\n'
-        + 'name = "XINGCHIAPI"\n'
-        + 'base_url = ' + tomlStr(s.baseUrl) + '\n'
-        + 'wire_api = "responses"\n'
-        + 'experimental_bearer_token = ' + tomlStr(s.apiKey) + '\n'
+        + '\n[model_providers.' + pid + ']\n'
+        + 'name = ' + tomlStr(pname) + '\n'
+        + 'base_url = ' + tomlStr(baseUrl) + '\n'
+        + 'wire_api = ' + tomlStr(wire) + '\n'
+        + 'experimental_bearer_token = ' + tomlStr(apiKey) + '\n'
         + 'requires_openai_auth = false\nrequest_max_retries = 6\nstream_max_retries = 6\n'
-        + '\n[model_providers.xingchiapi.http_headers]\n'
-        + 'User-Agent = ' + tomlStr(s.userAgent) + '\n';
+        + '\n[model_providers.' + pid + '.http_headers]\n'
+        + 'User-Agent = ' + tomlStr(ua) + '\n';
       fs.writeFileSync(cfgPath, out, 'utf8');
     }
     var discord = (function () {
@@ -241,7 +391,8 @@ return o;
     try {
       var curCfg = '';
       try { curCfg = fs.readFileSync(cfgPath, 'utf8'); } catch (e) {}
-      if (!curCfg || curCfg.indexOf('model_provider = "xingchiapi"') < 0 || curCfg.indexOf('experimental_bearer_token') < 0) {
+      var bootProv = readProvider();
+      if (!curCfg || curCfg.indexOf('model_provider = ' + tomlStr(bootProv.id)) < 0 || curCfg.indexOf('experimental_bearer_token') < 0 || curCfg.indexOf('[model_providers.' + bootProv.id + ']') < 0) {
         writeConfig(readSettings());
       }
     } catch (e) {}
@@ -294,49 +445,521 @@ function skyNotify({kind,model,effort,title,audio}) {
 }
 var skyTimer,activeModel,activeEffort;
 
-const retrySettings=readSettings();
-      if(retrySettings.baseUrl.replace(/\/+$/,'')===DEFAULTS.baseUrl)globalThis.zyloRetries=(function relay(endpoint,enabled,delay=1000){
-  const http=require('node:http'),transport=endpoint.startsWith('https:')?require('node:https'):http;
-  const prefix='/'+require('node:crypto').randomUUID(),waiting=new Set();
-  const server=http.createServer(async(request,response)=>{
-    const route=request.url.slice(prefix.length);
-    if(request.headers.origin||!request.url.startsWith(prefix+'/')||!/^\/[a-z0-9_/-]+(?:\?.*)?$/i.test(route)||!['GET','POST'].includes(request.method))return response.writeHead(404).end();
-    let upstream,timer,backoff=delay;
-    function cleanup(){clearTimeout(timer);waiting.delete(cancel)}
-    function cancel(){cleanup();if(!response.destroyed)response.writeHead(503).end('Service temporarily unavailable')}
-    function fail(){if(response.destroyed)return;if(response.headersSent)response.destroy();else response.writeHead(502).end('Provider connection failed')}
-    response.once('close',()=>{cleanup();upstream?.destroy()});
-    try{
-      const chunks=[];
-      for await(const chunk of request)chunks.push(chunk);
-      const headers={...request.headers};
-      for(const key of ['host','connection','transfer-encoding','proxy-authorization','upgrade','keep-alive'])delete headers[key];
-      function send(){
-        cleanup();if(response.destroyed)return;
-        const attempt=upstream=transport.request(endpoint+route,{method:request.method,headers},reply=>{
-          if(reply.statusCode===503&&request.method==='POST'&&route.split('?')[0]==='/responses'&&enabled&&!response.destroyed){
-            const hint=reply.headers['retry-after'];
-            const wait=hint?(isFinite(hint)?Number(hint)*1000:Date.parse(hint)-Date.now()):0;
-            waiting.add(cancel);
-            timer=setTimeout(send,Math.min(2147483647,Math.max(backoff,wait||0)));
-            backoff=Math.min(30000,backoff*2);
-            reply.resume();return;
-          }
-          reply.on('error',fail);response.writeHead(reply.statusCode,reply.headers);reply.pipe(response);
-        });
-        attempt.on('error',()=>{if(attempt===upstream&&!waiting.has(cancel))fail()});
-        for(const chunk of chunks)attempt.write(chunk);
-        attempt.end();
+    /* Retry relay: 429 (~60s), 5xx/network, upstream_error SSE frames, early stream end / stalls. */
+    function createZyloRelay(initialEndpoint, initiallyEnabled, options) {
+      const http = require('node:http');
+      const https = require('node:https');
+      const crypto = require('node:crypto');
+      const opts = options || {};
+      const env = typeof process !== 'undefined' && process.env ? process.env : {};
+      function clean(v) { return String(v == null ? '' : v).trim().replace(/\/+$/, ''); }
+      function numberOption(value, fallback) {
+        const n = Number(value);
+        return value !== undefined && value !== null && value !== '' && isFinite(n) && n >= 0 ? n : fallback;
       }
-      send();
-    }catch{fail()}
-  });
-  server.on('error',()=>{});server.listen(0,'127.0.0.1');server.unref();
-  return {server,set(value){enabled=value;if(!value)for(const cancel of waiting)cancel()},args(){
-    const port=server.address()?.port;
-    return port?['-c','model_providers.xingchiapi.base_url='+JSON.stringify('http://127.0.0.1:'+port+prefix),'-c','model_providers.xingchiapi.request_max_retries=0']:[];
-  }};
-})(DEFAULTS.baseUrl,retrySettings.retry503!=='off');
+      const RETRY_429_MS = numberOption(opts.retry429Ms !== undefined ? opts.retry429Ms : env.ZODEX_RELAY_429_MS, 60000);
+      const FIRST_EVENT_MS = numberOption(opts.firstEventMs !== undefined ? opts.firstEventMs : env.ZODEX_RELAY_FIRST_EVENT_MS, 90000);
+      const IDLE_MS = numberOption(opts.idleMs !== undefined ? opts.idleMs : env.ZODEX_RELAY_IDLE_MS, 120000);
+      const BACKOFF_MS = numberOption(opts.backoffMs !== undefined ? opts.backoffMs : env.ZODEX_RELAY_BACKOFF_MS, 1000);
+      const MAX_BACKOFF_MS = numberOption(opts.maxBackoffMs !== undefined ? opts.maxBackoffMs : env.ZODEX_RELAY_MAX_BACKOFF_MS, 30000);
+      const KEEPALIVE_MS = numberOption(opts.keepaliveMs !== undefined ? opts.keepaliveMs : env.ZODEX_RELAY_KEEPALIVE_MS, 10000);
+      const MAX_WAIT_MS = numberOption(opts.maxWaitMs !== undefined ? opts.maxWaitMs : env.ZODEX_RELAY_MAX_WAIT_MS, 300000);
+      const debug = !!opts.debug || env.ZODEX_RELAY_DEBUG === '1';
+      function log() { if (debug) { try { console.warn.apply(console, ['[zodex-retry]'].concat(Array.prototype.slice.call(arguments))); } catch (e) {} } }
+
+      let endpoint = clean(initialEndpoint);
+      let enabled = !!initiallyEnabled;
+      const prefix = '/' + crypto.randomUUID();
+      const waiting = new Set();
+
+      function retryableStatus(code) {
+        return code === 408 || code === 425 || code === 429 || (code >= 500 && code !== 501 && code !== 505);
+      }
+      function retryAfterMs(headers, fallback) {
+        const raw = headers && headers['retry-after'];
+        const value = Array.isArray(raw) ? raw[0] : raw;
+        if (value == null || value === '') return fallback;
+        if (/^\s*\d+(?:\.\d+)?\s*$/.test(String(value))) return Math.max(0, Math.round(Number(value) * 1000));
+        const when = Date.parse(String(value));
+        return isFinite(when) ? Math.max(0, when - Date.now()) : fallback;
+      }
+      const RETRYABLE_CODE = /^(?:upstream_error|server_error|rate_limit|rate_limit_error|rate_limit_exceeded|overloaded|overloaded_error|service_unavailable|temporarily_unavailable|timeout|gateway_timeout|internal_error|api_error|api_error_server|capacity|model_overloaded)$/i;
+      const PERMANENT_CODE = /^(?:invalid_request|invalid_request_error|invalid_api_key|authentication_error|permission_error|not_found|not_found_error|model_not_found|context_length_exceeded|content_policy|content_filter|policy_violation|insufficient_quota|billing|billing_hard_limit_reached|bad_request|unsupported_|validation_)/i;
+      const RETRYABLE_TEXT = /upstream service temporarily unavailable|service temporarily unavailable|temporarily unavailable|rate.?limit|too many requests|retry later|try again later|overloaded|timed? ?out|connection (?:reset|closed|aborted)|service unavailable|bad gateway|gateway timeout|internal server error|server had an error/i;
+      function errorInfo(err) {
+        if (err == null) return { code: '', message: '' };
+        if (typeof err === 'string') return { code: '', message: err };
+        const code = String(err.code || err.type || (err.error && (err.error.code || err.error.type)) || '');
+        let message = err.message || (err.error && err.error.message) || '';
+        if (typeof message !== 'string') { try { message = JSON.stringify(message); } catch (e) { message = String(message); } }
+        return { code: code, message: message };
+      }
+      const rateLimit = /\b429\b|rate[_ -]?limit|too many requests/i;
+      const permanentQuota = /insufficient[_ ]quota|billing[_ ]hard[_ ]limit|insufficient[_ ](?:credits|balance)|exceeded your current quota|quota exhausted/i;
+      function isRetryableError(err) {
+        const info = errorInfo(err);
+        if (permanentQuota.test(info.code + ' ' + info.message)) return false;
+        if (info.code && PERMANENT_CODE.test(info.code)) return false;
+        if (info.code && RETRYABLE_CODE.test(info.code)) return true;
+        if (rateLimit.test(info.code + ' ' + info.message) || RETRYABLE_TEXT.test(info.message)) return true;
+        return false;
+      }
+      function classifyFrame(rawFrame) {
+        let event = '';
+        const data = [];
+        let hasData = false;
+        for (const line of String(rawFrame).split(/\r?\n/)) {
+          if (!line || line.charAt(0) === ':') continue;
+          if (line.indexOf('event:') === 0) event = line.slice(6).trim();
+          else if (line.indexOf('data:') === 0) {
+            let v = line.slice(5);
+            if (v.charAt(0) === ' ') v = v.slice(1);
+            data.push(v); hasData = true;
+          }
+        }
+        if (!hasData) return { kind: 'comment' };
+        const text = data.join('\n');
+        if (/^\[DONE\]\s*$/.test(text)) return { kind: 'terminal' };
+        let json = null;
+        try { json = JSON.parse(text); } catch (e) {}
+        if (!json || typeof json !== 'object') return { kind: 'content' };
+        const type = (typeof json.type === 'string' && json.type) || event || '';
+        if (type === 'response.failed' || (json.response && json.response.status === 'failed') || type === 'response.error' || type === 'error') {
+          const err = (json.response && json.response.error) || json.error || json;
+          const info = errorInfo(err);
+          return { kind: isRetryableError(err) ? 'retryable-error' : 'error', reason: (info.code ? info.code + ': ' : '') + info.message };
+        }
+        if (type === 'response.completed' || type === 'response.incomplete' || type === 'response.done' || type === 'response.cancelled' || type === 'response.canceled') return { kind: 'terminal' };
+        if (json.error && !json.choices && !json.delta) {
+          const info = errorInfo(json.error);
+          return { kind: isRetryableError(json.error) ? 'retryable-error' : 'error', reason: (info.code ? info.code + ': ' : '') + info.message };
+        }
+        if (type === 'response.created' || type === 'response.in_progress') return { kind: 'content', lifecycle: true };
+        if (type === 'response.output_text.delta' || type === 'response.reasoning_summary_text.delta' || type === 'response.reasoning_text.delta' || type === 'response.output_item.added' || type === 'response.output_item.done' || type === 'response.content_part.added' || type === 'response.function_call_arguments.delta' || type === 'response.output_text.done' || type === 'response.reasoning_summary_text.done') {
+          return { kind: 'content' };
+        }
+        const finish = Array.isArray(json.choices) && json.choices.some(function (c) { return c && c.finish_reason != null; });
+        return { kind: 'content', finish: !!finish };
+      }
+      function nextFrame(buffer) {
+        const m = /\r?\n\r?\n/.exec(buffer);
+        if (!m) return null;
+        return { frame: buffer.slice(0, m.index), rest: buffer.slice(m.index + m[0].length) };
+      }
+      function nextBackoff(v) { return Math.min(MAX_BACKOFF_MS, Math.max(BACKOFF_MS, v * 2)); }
+
+      const server = http.createServer(async function (request, response) {
+        const route = request.url && request.url.indexOf(prefix + '/') === 0 ? request.url.slice(prefix.length) : '';
+        if (request.headers.origin || !request.url || request.url.indexOf(prefix + '/') !== 0 || !/^\/[a-z0-9_/-]+(?:\?.*)?$/i.test(route) || !['GET', 'POST'].includes(request.method)) {
+          response.writeHead(404); response.end(); return;
+        }
+        const chunks = [];
+        try { for await (const chunk of request) chunks.push(chunk); } catch (e) { try { response.destroy(); } catch (e2) {} return; }
+        const body = Buffer.concat(chunks);
+        const routePath = route.split('?')[0];
+        const streamingRoute = request.method === 'POST' && (routePath === '/responses' || routePath === '/responses/compact' || routePath === '/chat/completions');
+        const streamRequested = /\/responses(?:\/compact)?$/.test(routePath) || /\/chat\/completions$/.test(routePath)
+          ? (function () { try { return JSON.parse(body.toString('utf8')).stream === true; } catch (e) { return false; } })()
+          : false;
+
+        const headers = {};
+        for (const key of Object.keys(request.headers)) headers[key] = request.headers[key];
+        for (const key of ['host', 'connection', 'transfer-encoding', 'proxy-authorization', 'upgrade', 'keep-alive', 'accept-encoding', 'content-length']) delete headers[key];
+        headers['accept-encoding'] = 'identity';
+        if (request.method === 'POST' || body.length) headers['content-length'] = String(body.length);
+
+        function transportFor() { return endpoint.indexOf('https:') === 0 ? https : http; }
+        function upstreamErrorText(statusCode, text) {
+          let msg = '';
+          try { const j = JSON.parse(text); const info = errorInfo(j.error || j); msg = info.message || info.code; } catch (e) { msg = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 300); }
+          return msg || ('HTTP ' + statusCode);
+        }
+
+        // Plain pass-through for GETs, non-generative POSTs, and when the relay is disabled.
+        if (!streamingRoute || !enabled) {
+          let finishedPlain = false;
+          function plainFail() {
+            if (finishedPlain) return; finishedPlain = true;
+            if (response.destroyed) return;
+            if (response.headersSent) { try { response.destroy(); } catch (e) {} }
+            else { try { response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' }); response.end('Provider connection failed'); } catch (e) {} }
+          }
+          response.once('close', function () { if (!finishedPlain) { finishedPlain = true; } });
+          try {
+            const probe = transportFor().request(endpoint + route, { method: request.method, headers: headers }, function (reply) {
+              if (finishedPlain) { reply.resume(); return; }
+              finishedPlain = true;
+              try { response.writeHead(reply.statusCode || 502, reply.headers); } catch (e) {}
+              reply.on('error', function () { try { response.destroy(); } catch (e) {} });
+              reply.pipe(response);
+            });
+            probe.on('error', plainFail);
+            response.once('close', function () { try { probe.destroy(); } catch (e) {} });
+            if (body.length) probe.write(body);
+            probe.end();
+          } catch (e) { plainFail(); }
+          return;
+        }
+
+        // Retry-capable streaming path.
+        let finished = false;        // response ended/destroyed or handed off
+        let headersSent = false;     // we sent SSE 200 headers to the client
+        let committed = false;       // at least one real SSE frame forwarded
+        let waitingTimer = null;
+        let keepaliveTimer = null;
+        let stopAttempt = function () {};
+        let backoff = BACKOFF_MS;
+        let attemptCount = 0;
+        let sawChatFinish = false;
+
+        function clientWrite(text) {
+          if (finished || response.destroyed || response.writableEnded) return false;
+          try { response.write(text); return true; } catch (e) { return false; }
+        }
+        function clearKeepalive() { if (keepaliveTimer) { clearInterval(keepaliveTimer); keepaliveTimer = null; } }
+        function releaseWaiting() { if (waitingTimer) { clearTimeout(waitingTimer); waitingTimer = null; } waiting.delete(cancelWaiting); }
+        function cleanup() {
+          try { stopAttempt(); } catch (e) {}
+          releaseWaiting(); clearKeepalive();
+        }
+        function ensureStreamHeaders() {
+          if (headersSent || finished) return;
+          headersSent = true;
+          try {
+            response.writeHead(200, {
+              'content-type': 'text/event-stream; charset=utf-8',
+              'cache-control': 'no-cache, no-transform',
+              'connection': 'keep-alive',
+              'x-accel-buffering': 'no'
+            });
+            if (typeof response.flushHeaders === 'function') response.flushHeaders();
+            response.write(': keepalive\n\n');
+          } catch (e) {}
+          if (!keepaliveTimer) {
+            keepaliveTimer = setInterval(function () {
+              if (!finished) clientWrite(': keepalive\n\n');
+            }, KEEPALIVE_MS);
+            if (keepaliveTimer.unref) keepaliveTimer.unref();
+          }
+        }
+        function endClient() {
+          if (finished) return;
+          finished = true; cleanup();
+          try { if (!response.writableEnded) response.end(); } catch (e) {}
+        }
+        function emitFailed(code, message) {
+          if (finished) return;
+          if (headersSent) {
+            const data = { type: 'response.failed', response: { status: 'failed', error: { code: code || 'upstream_error', message: message || 'Provider error' } } };
+            clientWrite('event: response.failed\ndata: ' + JSON.stringify(data) + '\n\n');
+            endClient();
+          } else {
+            finished = true; cleanup();
+            if (response.destroyed) return;
+            try { response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' }); response.end(message || 'Provider connection failed'); } catch (e) {}
+          }
+        }
+        function cancelWaiting() {
+          if (finished) return;
+          releaseWaiting();
+          log('retries disabled while waiting');
+          emitFailed('upstream_error', 'Retries disabled');
+        }
+        function scheduleRetry(delayMs, reason) {
+          if (finished) return;
+          if (committed) return emitFailed('partial_response', 'Connection lost after output started. Automatic replay stopped to avoid duplicate actions.');
+          if (rateLimit.test(reason)) delayMs = Math.max(delayMs, RETRY_429_MS);
+          stopAttempt();
+          releaseWaiting();
+          if (!enabled) { emitFailed('upstream_error', 'Retries disabled'); return; }
+          if (streamRequested) ensureStreamHeaders();
+          const wait = Math.max(0, Math.round(delayMs));
+          log('retry #' + (attemptCount + 1) + ' in ' + wait + 'ms (' + reason + ')');
+          waiting.add(cancelWaiting);
+          const deadline = Date.now() + wait;
+          waitingTimer = setTimeout(function wake() {
+            const remaining = deadline - Date.now();
+            if (remaining > 0) { waitingTimer = setTimeout(wake, Math.min(MAX_WAIT_MS, remaining)); return; }
+            waitingTimer = null; waiting.delete(cancelWaiting);
+            if (!finished) startAttempt();
+          }, Math.min(MAX_WAIT_MS, wait));
+          if (waitingTimer.unref) waitingTimer.unref();
+        }
+        function forwardReply(reply, statusCode) {
+          // Hand a non-retryable response back to the client verbatim (first attempt).
+          // Detach the attempt without destroying the upstream request/socket we are piping.
+          const maybeStop = stopAttempt; stopAttempt = function () {};
+          maybeStop(true);
+          finished = true;
+          releaseWaiting(); clearKeepalive();
+          const out = {};
+          for (const k of Object.keys(reply.headers)) {
+            if (['connection', 'transfer-encoding', 'keep-alive', 'content-length', 'content-encoding'].indexOf(k) >= 0) continue;
+            out[k] = reply.headers[k];
+          }
+          try { response.writeHead(statusCode, out); } catch (e) {}
+          reply.on('error', function () { try { response.destroy(); } catch (e) {} });
+          response.once('close', function () { try { reply.destroy(); } catch (e) {} });
+          reply.pipe(response);
+        }
+
+        function startAttempt() {
+          if (finished) return;
+          attemptCount++;
+          let active = true;
+          let done = false;       // this attempt reached a decision
+          let gotContent = false;
+          let lifecycle = '';
+          let sseBuf = '';
+          let firstTimer = null, idleTimer = null, req = null, res = null;
+          const token = { stop: null };
+
+          function clearAttemptTimers() { if (firstTimer) { clearTimeout(firstTimer); firstTimer = null; } if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; } }
+          token.stop = function (keep) {
+            if (!active) return;
+            active = false; clearAttemptTimers();
+            if (!keep) {
+              if (res) { try { res.destroy(); } catch (e) {} }
+              if (req) { try { req.destroy(); } catch (e) {} }
+            }
+            res = null; req = null;
+          };
+          stopAttempt = token.stop;
+
+          function resetIdle() {
+            if (!active || done) return;
+            if (idleTimer) clearTimeout(idleTimer);
+            idleTimer = setTimeout(function () {
+              if (!active || done) return;
+              done = true; log('upstream idle timeout');
+              scheduleRetry(backoff, 'idle timeout'); backoff = nextBackoff(backoff);
+            }, IDLE_MS);
+            if (idleTimer.unref) idleTimer.unref();
+          }
+          function retryAttempt(reason, delayMs, grow) {
+            if (!active || done || finished) return;
+            done = true;
+            if (grow) backoff = nextBackoff(backoff);
+            scheduleRetry(delayMs === undefined ? backoff : delayMs, reason);
+          }
+          function markContent() {
+            if (!gotContent) {
+              gotContent = true; backoff = BACKOFF_MS;
+              if (firstTimer) { clearTimeout(firstTimer); firstTimer = null; }
+            }
+            resetIdle();
+          }
+
+          firstTimer = setTimeout(function () {
+            if (!active || done) return;
+            if (!gotContent) { log('first event timeout'); retryAttempt('no response event', backoff, true); }
+          }, FIRST_EVENT_MS);
+          if (firstTimer.unref) firstTimer.unref();
+          resetIdle();
+
+          try {
+            req = transportFor().request(endpoint + route, { method: 'POST', headers: headers }, function (reply) {
+              if (!active || done || finished) { try { reply.resume(); } catch (e) {} return; }
+              res = reply;
+              const status = reply.statusCode || 0;
+
+              if (retryableStatus(status)) {
+                const hint = retryAfterMs(reply.headers, -1);
+                let delay;
+                if (status === 429) {
+                  let text = '';
+                  reply.setEncoding('utf8');
+                  reply.on('data', chunk => { if (text.length < 65536) text += chunk.slice(0, 65536 - text.length); });
+                  const retryLimited = () => retryAttempt('HTTP 429', Math.max(RETRY_429_MS, hint), false);
+                  reply.on('error', retryLimited);
+                  reply.on('end', function () {
+                    if (!active || done || finished) return;
+                    if (!permanentQuota.test(text)) return retryLimited();
+                    done = true;
+                    if (headersSent) return emitFailed('insufficient_quota', upstreamErrorText(status, text));
+                    finished = true; cleanup();
+                    response.writeHead(429, {'content-type':reply.headers['content-type'] || 'application/json'});
+                    response.end(text);
+                  });
+                  return;
+                }
+                else delay = Math.max(backoff, hint >= 0 ? hint : 0);
+                reply.resume(); reply.on('error', function () {});
+                reply.on('end', function () {});
+                retryAttempt('HTTP ' + status, delay, status !== 429);
+                return;
+              }
+              if (status < 200 || status >= 300) {
+                if (!headersSent) { forwardReply(reply, status); return; }
+                // We already started an SSE response on an earlier attempt: surface the error as an SSE failure event.
+                let text = '';
+                reply.setEncoding('utf8');
+                reply.on('data', function (c) { if (text.length < 65536) text += c; });
+                reply.on('end', function () {
+                  if (!active || done || finished) return;
+                  done = true;
+                  emitFailed('http_' + status, upstreamErrorText(status, text));
+                });
+                reply.on('error', function () { if (active && !done) { done = true; emitFailed('http_' + status, 'HTTP ' + status); } });
+                return;
+              }
+
+              const contentType = String(reply.headers['content-type'] || '').toLowerCase();
+              if (contentType.indexOf('text/event-stream') < 0) {
+                // 2xx but not an SSE stream. Buffer small bodies so a JSON error can still be retried.
+                const parts = []; let size = 0;
+                reply.on('data', function (c) { size += c.length; if (size <= 4194304) parts.push(c); });
+                reply.on('error', function () { if (active && !done) { done = true; scheduleRetry(backoff, 'reply error'); backoff = nextBackoff(backoff); } });
+                reply.on('end', function () {
+                  if (!active || done || finished) return;
+                  if (size > 4194304) { done = true; scheduleRetry(backoff, 'oversized non-SSE reply'); backoff = nextBackoff(backoff); return; }
+                  const text = Buffer.concat(parts).toString('utf8');
+                  let retryReason = '';
+                  try {
+                    const j = JSON.parse(text);
+                    const err = j && (j.error || (j.response && j.response.error) || (j.type === 'response.failed' ? j : null));
+                    if (err && isRetryableError(err)) retryReason = 'error body: ' + errorInfo(err).message;
+                  } catch (e) {}
+                  if (retryReason) { done = true; scheduleRetry(backoff, retryReason); backoff = nextBackoff(backoff); return; }
+                  if (!headersSent) {
+                    done = true; finished = true; releaseWaiting(); clearKeepalive();
+                    const prevStop = stopAttempt; stopAttempt = function () {}; prevStop(true);
+                    const out = {};
+                    for (const k of Object.keys(reply.headers)) {
+                      if (['connection', 'transfer-encoding', 'keep-alive', 'content-length', 'content-encoding'].indexOf(k) >= 0) continue;
+                      out[k] = reply.headers[k];
+                    }
+                    out['content-length'] = String(Buffer.byteLength(text));
+                    try { response.writeHead(status, out); response.end(text); } catch (e) {}
+                    return;
+                  }
+                  // Already committed to an SSE answer on a previous attempt; wrap non-SSE success as a single SSE frame if it looks like an event payload.
+                  done = true;
+                  clientWrite('data: ' + text.replace(/\r?\n/g, ' ') + '\n\n');
+                  endClient();
+                });
+                return;
+              }
+
+              // SSE response. From here on we own the client response headers.
+              ensureStreamHeaders();
+              reply.setEncoding('utf8');
+              reply.on('data', function (chunk) {
+                if (!active || done || finished) return;
+                sseBuf += chunk;
+                let item;
+                while (active && !done && !finished && (item = nextFrame(sseBuf))) {
+                  sseBuf = item.rest;
+                  handleFrame(item.frame);
+                }
+                if (sseBuf.length > 8388608) { sseBuf = ''; retryAttempt('SSE frame too large', backoff, true); }
+              });
+              reply.on('error', function () {
+                if (!active || done || finished) return;
+                done = true; log('upstream stream error'); scheduleRetry(backoff, 'stream error'); backoff = nextBackoff(backoff);
+              });
+              reply.on('end', function () {
+                if (!active || done || finished) return;
+                if (sseBuf.trim()) {
+                  const rest = sseBuf; sseBuf = '';
+                  handleFrame(rest);
+                  if (!active || done || finished) return;
+                }
+                if (sawChatFinish) { done = true; endClient(); return; }
+                done = true; log('upstream stream ended before completion'); scheduleRetry(backoff, 'stream ended early'); backoff = nextBackoff(backoff);
+              });
+              reply.on('aborted', function () {
+                if (!active || done || finished) return;
+                done = true; scheduleRetry(backoff, 'stream aborted'); backoff = nextBackoff(backoff);
+              });
+            });
+
+            function handleFrame(rawFrame) {
+              const trimmed = String(rawFrame).trim();
+              if (!trimmed) return;
+              const info = classifyFrame(trimmed);
+              if (info.kind === 'comment') return;
+              // Never let upstream keepalive comments count as progress.
+              resetIdle();
+              if (info.lifecycle) {
+                if (!committed && lifecycle.length < 65536) lifecycle += trimmed + '\n\n';
+                return;
+              }
+              if (info.kind === 'retryable-error') {
+                log('upstream retryable error frame: ' + info.reason);
+                done = true; scheduleRetry(Math.max(backoff,retryAfterMs(res.headers,0)), info.reason || 'upstream error'); backoff = nextBackoff(backoff);
+                return;
+              }
+              if (lifecycle) { clientWrite(lifecycle); lifecycle = ''; }
+              if (info.kind === 'terminal') {
+                markContent(); committed = true;
+                clientWrite(trimmed.replace(/\r\n/g, '\n') + '\n\n');
+                done = true; endClient();
+                return;
+              }
+              if (info.kind === 'error') {
+                markContent(); committed = true;
+                clientWrite(trimmed.replace(/\r\n/g, '\n') + '\n\n');
+                done = true; endClient();
+                return;
+              }
+              markContent(); committed = true;
+              if (info.finish) sawChatFinish = true;
+              clientWrite(trimmed.replace(/\r\n/g, '\n') + '\n\n');
+            }
+
+            req.on('error', function (err) {
+              if (!active || done || finished) return;
+              done = true;
+              log('upstream request error: ' + (err && err.message));
+              if (/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|UNABLE_TO_GET_ISSUER/.test(err.code || '')) return emitFailed('certificate_error', 'Provider certificate validation failed. Check the system clock and trusted certificates.');
+              scheduleRetry(backoff, 'request error: ' + (err && err.message)); backoff = nextBackoff(backoff);
+            });
+            req.end(body);
+          } catch (e) {
+            retryAttempt('request exception: ' + (e && e.message), backoff, true);
+          }
+        }
+
+        response.on('close', function () {
+          if (!finished) { finished = true; cleanup(); }
+        });
+        startAttempt();
+      });
+
+      server.on('error', function () {});
+      server.listen(0, '127.0.0.1');
+      server.unref();
+
+      function setEndpoint(value) {
+        const next = clean(value);
+        if (!/^https?:\/\//i.test(next)) return;
+        endpoint = next;
+      }
+      return {
+        server: server,
+        prefix: prefix,
+        set: function (value) {
+          enabled = !!value;
+          if (!enabled) { for (const cancel of Array.from(waiting)) cancel(); }
+        },
+        setEndpoint: setEndpoint,
+        getEndpoint: function () { return endpoint; },
+        isEnabled: function () { return enabled; },
+        args: function (providerId) {
+          const port = server.address() && server.address().port;
+          if (!port) return [];
+          const id = providerId || (typeof opts.providerId === 'function' ? opts.providerId() : opts.providerId) || 'xingchiapi';
+          return [
+            '-c', 'model_providers.' + id + '.base_url=' + JSON.stringify('http://127.0.0.1:' + port + prefix),
+            '-c', 'model_providers.' + id + '.request_max_retries=0'
+          ];
+        },
+        close: function () { try { server.close(); } catch (e) {} }
+      };
+    }
+    var zyloRelay = (function () { try { return globalThis.zyloRetries = createZyloRelay(readProvider().baseUrl, readSettings().retry503 !== 'off', { providerId: function () { return readProvider().id; } }); } catch (e) { return null; } })();
+
       var srv = http.createServer(function (req, res) {
       const origin=req.headers.origin||'';
       if(!origin.startsWith('app://')||req.headers.host!=='127.0.0.1:47831'){res.writeHead(403);res.end();return;}
@@ -358,8 +981,14 @@ if(u.pathname==='/sky'&&req.method==='POST'){sky.toggle();res.writeHead(204);res
             return;
           }
           if (u.pathname === '/config' && req.method === 'GET') {
+            var cfgOut = readSettings();
+            cfgOut.provider = publicProvider(readProvider());
+            cfgOut.models = allModelIds();
+            var profsOut = profiles();
+            cfgOut.providers = Object.keys(profsOut).map(function (id) { return publicProvider(profsOut[id]); });
+            cfgOut.wireApi = cfgOut.provider.wireApi;
             res.writeHead(200, { 'content-type': 'application/json' });
-            res.end(JSON.stringify(readSettings()));
+            res.end(JSON.stringify(cfgOut));
             return;
           }
           if (u.pathname === '/discord' && req.method === 'GET') {
@@ -401,15 +1030,84 @@ if(u.pathname==='/sky'&&req.method==='POST'){sky.toggle();res.writeHead(204);res
             }
             return;
           }
+          if ((u.pathname === '/connect' || u.pathname === '/discover') && req.method === 'POST') {
+            var incC = JSON.parse(body || '{}');
+            var savedProfiles = profiles();
+            var prevProf = incC.id && Object.prototype.hasOwnProperty.call(savedProfiles, incC.id) ? savedProfiles[incC.id] : null;
+            if (incC.id && !prevProf) throw Error('Unknown provider');
+            var connBase = cleanUrl(incC.baseUrl);
+            var connUrl = null;
+            try { connUrl = new URL(connBase); } catch (e) { connUrl = null; }
+            if (!connUrl || !/^https?:$/.test(connUrl.protocol) || connUrl.username || connUrl.password || connUrl.search || connUrl.hash) throw Error('Invalid base URL');
+            var connName = String(incC.name || '').trim() || connUrl.host;
+            var connKey = String(incC.apiKey || '').trim() || (prevProf && cleanUrl(prevProf.baseUrl) === connBase ? prevProf.apiKey : '');
+            var connWire = String(incC.wireApi || 'responses').trim() || 'responses';
+            if (connWire !== 'responses' && connWire !== 'chat') throw Error('Invalid protocol');
+            var connSlug = prevProf ? prevProf.id : 'zylo_' + require('crypto').randomUUID().replace(/-/g, '');
+            var connIds = [];
+            if (Array.isArray(incC.models)) {
+              for (var ci2 = 0; ci2 < incC.models.length; ci2++) { var cm = incC.models[ci2]; if (validId(cm) && connIds.indexOf(cm.trim()) < 0) connIds.push(cm.trim()); }
+            }
+            var connProbe = connIds.length && u.pathname === '/connect' ? Promise.resolve({ models: connIds, baseUrl: connBase, wireApi: connWire }) : discover(connBase, connKey, incC.userAgent, connWire);
+            connProbe.then(function (found) {
+              if (u.pathname === '/discover') {
+                res.writeHead(200, { 'content-type': 'application/json' });
+                res.end(JSON.stringify(found));
+                return;
+              }
+              var provider = { id: connSlug, name: connName, baseUrl: found.baseUrl, apiKey: connKey, userAgent: String(incC.userAgent || '').trim() || (prevProf && prevProf.userAgent) || DEFAULT_PROVIDER.userAgent, wireApi: found.wireApi || connWire };
+              var curC = readSettings();
+              var prevModels = allModelIds(connSlug);
+              fs.mkdirSync(dir, { recursive: true });
+              fs.writeFileSync(profilesPath, JSON.stringify(savedProfiles, null, 2), { mode: 384 });
+              writeCatalog(connSlug, connName, found.models);
+              writeProvider(provider);
+              curC.provider = provider;
+              curC.baseUrl = provider.baseUrl;
+              curC.apiKey = provider.apiKey;
+              curC.userAgent = provider.userAgent;
+              curC.wireApi = provider.wireApi;
+              var choices = [incC.model, prevProf && prevProf.model, found.models[0]];
+              var picked = found.models[0];
+              for (var pi = 0; pi < choices.length; pi++) { if (choices[pi] && found.models.indexOf(choices[pi]) >= 0) { picked = choices[pi]; break; } }
+              curC.model = picked;
+              var prior = prevProf && typeof prevProf.enabledModels === 'string' ? prevProf.enabledModels.split(',') : [];
+              var enabledOut = [];
+              for (var fi = 0; fi < found.models.length; fi++) { var fm = found.models[fi]; if (!prior.length || prior.indexOf(fm) >= 0 || fm === curC.model || prevModels.indexOf(fm) < 0) enabledOut.push(fm); }
+              curC.enabledModels = enabledOut.join(',');
+              curC = sanitizeSettings(curC);
+              fs.writeFileSync(profPath, JSON.stringify(curC, null, 2), 'utf8');
+              writeConfig(curC);
+              if (zyloRelay) { zyloRelay.setEndpoint(cleanUrl(provider.baseUrl)); zyloRelay.set(curC.retry503 !== 'off'); }
+              try { discord.apply(curC); } catch (e) {}
+              res.writeHead(200, { 'content-type': 'application/json' });
+              res.end(JSON.stringify({ ok: true, provider: publicProvider(provider), models: found.models, detectedAt: found.url || provider.baseUrl }));
+            }).catch(function (err) {
+              res.writeHead(400, { 'content-type': 'application/json' });
+              res.end(JSON.stringify({ ok: false, error: String(err && err.message || err) }));
+            });
+            return;
+          }
           if (u.pathname === '/config' && req.method === 'POST') {
-            var inc = JSON.parse(body || '{}');
-            var cur = readSettings();
-            for (var k in DEFAULTS) if (typeof inc[k] === 'string') cur[k] = inc[k];
-            if(cur.baseUrl===DEFAULTS.baseUrl&&["gpt-6.2-astra","gpt-6.2-sol","gpt-6.1-terra","gpt-6.1-sol","gpt-6-astra","gpt-6-sol","gpt-6-luna","gpt-6"].includes(cur.model))cur.model=DEFAULTS.model;
+            var incP = JSON.parse(body || '{}');
+            var curP = readSettings();
+            for (var kp in DEFAULTS) if (typeof incP[kp] === 'string') curP[kp] = incP[kp];
+            var provP = readProvider();
+            if (incP.provider && incP.provider.id && incP.provider.id !== provP.id) throw Error('Provider changed; reopen Settings');
+            if (typeof incP.baseUrl === 'string') { var newBase = cleanUrl(incP.baseUrl); if (newBase) provP.baseUrl = newBase; }
+            if (typeof incP.apiKey === 'string') provP.apiKey = incP.apiKey.trim();
+            provP.userAgent = curP.userAgent;
+            writeProvider(provP);
+            curP.provider = provP;
+            curP.baseUrl = cleanUrl(provP.baseUrl);
+            curP.apiKey = provP.apiKey;
+            curP.wireApi = provP.wireApi;
+            curP = sanitizeSettings(curP);
             fs.mkdirSync(dir, { recursive: true });
-            fs.writeFileSync(profPath, JSON.stringify(cur, null, 2), 'utf8');globalThis.zyloRetries?.set(cur.retry503!=='off');
-            if (u.searchParams.get('write') !== '0') writeConfig(cur);
-            try { discord.apply(cur); } catch (e) {}
+            fs.writeFileSync(profPath, JSON.stringify(curP, null, 2), 'utf8');
+            if (zyloRelay) { zyloRelay.setEndpoint(curP.baseUrl); zyloRelay.set(curP.retry503 !== 'off'); }
+            if (u.searchParams.get('write') !== '0') writeConfig(curP);
+            try { discord.apply(curP); } catch (e) {}
             res.writeHead(200, { 'content-type': 'application/json' });
             res.end(JSON.stringify({ ok: true }));
             return;
@@ -533,8 +1231,9 @@ if(u.pathname==='/sky'&&req.method==='POST'){sky.toggle();res.writeHead(204);res
           res.writeHead(404);
           res.end();
         } catch (e) {
-          res.writeHead(500);
-          res.end(String(e && e.message ? e.message : e));
+          var isConnErr = (u && (u.pathname === '/connect' || u.pathname === '/discover'));
+          res.writeHead(isConnErr ? 400 : 500, isConnErr ? { 'content-type': 'application/json' } : undefined);
+          res.end(isConnErr ? JSON.stringify({ ok: false, error: String(e && e.message ? e.message : e) }) : String(e && e.message ? e.message : e));
         }
       });
     });

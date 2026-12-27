@@ -7,15 +7,15 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = 'Zodex-Desktop-v2.0.0-win64/'
-OUTPUT = 'Zodex-Desktop-v2.1.0-win64'
+OUTPUT = 'Zodex-Desktop-v2.1.1-win64'
 EXPECTED = '79fba0c20121773b9b876f38bdd621ef1210d701849087bd36fed5950fd35f8f'
 SKY = '''actions.py audio.js bindings.cjs brain.cjs center.svg chat.cjs cursor.svg flower.svg
 index.html main.cjs OpenSky-LICENSE plan.cjs pointer.html preload.cjs speech.cjs speech.py
 uia.py vision.cjs voice.js'''.split()
 MODULES = ['webview/index.html'] + ['.vite/build/' + name for name in
     'bootstrap.js main-CMg-5md_.js src-DBVh5FZA.js'.split()] + ['webview/assets/' + name for name in
-    '''composer-CQBq_Awk.js dropdown-Cq1gji_m.js flower.svg local-remote-selection-DRnEOc8g.js
-    model-and-reasoning-dropdown-Dck20oeZ.js model-list-filter-BOpqDcyc.js
+    '''commands.js composer-CQBq_Awk.js dropdown-Cq1gji_m.js flower.svg local-remote-selection-DRnEOc8g.js
+    model-and-reasoning-dropdown-Dck20oeZ.js model-list-filter-BOpqDcyc.js picker.css picker.js
     thread-app-shell-chrome-Cuq8EJLE.js thread-context-inputs-B6tQCr7t.js
     zylo-settings.js zodex-release.js'''.split()]
 
@@ -29,7 +29,7 @@ def rebuild(raw):
     header = json.loads(raw[16:16+length])
     start = 8 + size
     assets = header['files']['webview']['files']['assets']['files']
-    del assets['zodex-settings.js']
+    assets.pop('zodex-settings.js', None)
     changes = {}
     for name in MODULES:
         changes[name] = (ROOT / 'app' / name).read_bytes()
@@ -77,7 +77,7 @@ def build(path):
                 if name == 'resources/app.asar':
                     data = rebuild(data)
                 elif name == 'README.txt':
-                    data = data.replace(b'2.0.0',b'2.1.0')
+                    data = data.replace(b'2.0.0',b'2.1.1')
                 out.writestr(OUTPUT+'/'+name, data)
             for name in SKY:
                 out.writestr(OUTPUT+'/resources/sky/'+name, (ROOT/'sky'/name).read_bytes())
