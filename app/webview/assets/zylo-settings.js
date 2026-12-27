@@ -148,7 +148,7 @@ button[aria-label="Dictate"]:hover svg {color:var(--accent,currentColor)}
 #sky-local-menu .sky-identity {opacity:.65;border-bottom:1px solid #8885;border-radius:0;padding-bottom:11px;margin-bottom:4px}
 
 
-  .zylo-hidden { display: none !important; }
+  div.main-surface:has(> #zylo-settings-pane) > [class*="scrollbar-stable"]:not(#zylo-settings-pane) { display: none !important; }
   #zylo-account-row {
     display: flex; align-items: center; gap: 2px;
     margin: 0 8px 4px; min-width: 0;
@@ -741,14 +741,14 @@ function buildSkyButton() {
     const parent = footer.parentElement;
     let row = document.getElementById('zylo-account-row');
     if (!row) row = el('div', { id: 'zylo-account-row' });
-    if (row.parentElement !== parent || row.previousElementSibling !== footer) parent.insertBefore(row, footer.nextSibling);
+    if (row.parentElement !== parent) parent.insertBefore(row, footer.nextSibling);
     let chip = document.getElementById('zylo-account');
     const created = !chip;
     if (created) chip = buildAccountChip();
     if (chip.parentElement !== row) row.insertBefore(chip, row.firstChild);
     let sky = document.getElementById('skydive-button');
     if (!sky) sky = buildSkyButton();
-    if (sky.parentElement !== row || chip.nextElementSibling !== sky) row.appendChild(sky);
+    if (sky.parentElement !== row || chip.nextElementSibling !== sky) row.insertBefore(sky, chip.nextSibling);
     if (created) renderAccountChip();
   }
 
@@ -784,7 +784,6 @@ function buildSkyButton() {
     if (!parts) return;
     if (parts.column.querySelector('#zylo-nav-footer')) return;
     parts.column.appendChild(buildNavFooter());
-    if (active && !document.getElementById('zylo-settings-pane')) activate();
   }
 
   function setStatus(msg, cls) {
@@ -1154,17 +1153,12 @@ function organizeSettings(wrap, header) {
 
   function activate() {
     const main = document.querySelector('div.main-surface');
-    if (!main) return;
+    if (!main || (active && main.querySelector('#zylo-settings-pane'))) return;
     active = true;
     const btn = document.getElementById('zylo-nav-btn');
     if (btn) btn.classList.add('bg-token-list-hover-background');
     let pane = document.getElementById('zylo-settings-pane');
     if (!pane) {
-      for (const child of [...main.children]) {
-        if (child.id !== 'zylo-settings-pane' && child.className && String(child.className).includes('scrollbar-stable')) {
-          child.classList.add('zylo-hidden');
-        }
-      }
       pane = buildSettingsPane();
       main.appendChild(pane);
     }
@@ -1176,7 +1170,6 @@ function organizeSettings(wrap, header) {
     if (btn) btn.classList.remove('bg-token-list-hover-background');
     const pane = document.getElementById('zylo-settings-pane');
     if (pane) pane.remove();
-    document.querySelectorAll('.zylo-hidden').forEach(e => e.classList.remove('zylo-hidden'));
   }
 
   document.addEventListener('click', (e) => {
@@ -1194,17 +1187,13 @@ function organizeSettings(wrap, header) {
     scheduled = false;
     if (document.hidden) return;
     ensureStyle();
-    if (active && !document.getElementById('zylo-settings-pane')) active = false;
+    if (active && !document.getElementById('zylo-settings-pane')) deactivate();
     ensureAccountChip();
     if (!document.getElementById('zylo-nav-footer')) ensureSettingsNav();
-    if (active) {
-      const main = document.querySelector('div.main-surface');
-      if (main && !document.getElementById('zylo-settings-pane')) activate();
-    }
   }
   function schedule(records) {
     if (scheduled || document.hidden) return;
-    if (records && records.every(record => record.target.closest?.('[class*="_markdownContent_"], .ProseMirror'))) return;
+    if (records && records.every(record => record.target.closest?.('[class*="_markdownContent_"], .ProseMirror, #zylo-settings-pane, #zylo-account-row'))) return;
     scheduled = true;
     setTimeout(ensureAll, 120);
   }
@@ -1467,19 +1456,6 @@ function organizeSettings(wrap, header) {
     }
     run(args).catch(() => toast('Zylo server not reachable', true));
   }, true);
-})();
-
-/* Zylo: smooth fade-in for message content */
-(() => {
-  if (window.__zyFade) return;
-  window.__zyFade = true;
-  const style = document.createElement('style');
-  style.id = 'zy-fade-style';
-  style.textContent = `@media (prefers-reduced-motion: no-preference) {
-    [class*="_markdownContent_"] { animation: zyFadeUp 120ms ease-out; }
-    @keyframes zyFadeUp { from { opacity: .65 } }
-  }`;
-  (document.head || document.documentElement).appendChild(style);
 })();
 
 /* Zylo: official slash command registry entries */

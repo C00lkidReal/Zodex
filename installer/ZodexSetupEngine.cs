@@ -11,7 +11,7 @@ namespace ZodexSetup
 {
     internal static class SetupEngine
     {
-        public const string Version = "2.1.2";
+        public const string Version = "2.1.3";
 
         public static void Install(string target, Action<string> log, Action<int> progress, bool desktopShortcut)
         {

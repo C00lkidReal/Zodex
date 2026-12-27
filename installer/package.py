@@ -7,7 +7,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = 'Zodex-Desktop-v2.0.0-win64/'
-OUTPUT = 'Zodex-Desktop-v2.1.2-win64'
+OUTPUT = 'Zodex-Desktop-v2.1.3-win64'
 EXPECTED = '79fba0c20121773b9b876f38bdd621ef1210d701849087bd36fed5950fd35f8f'
 SKY = '''actions.py audio.js bindings.cjs brain.cjs center.svg chat.cjs cursor.svg flower.svg
 index.html main.cjs OpenSky-LICENSE plan.cjs pointer.html preload.cjs speech.cjs speech.py
@@ -77,7 +77,7 @@ def build(path):
                 if name == 'resources/app.asar':
                     data = rebuild(data)
                 elif name == 'README.txt':
-                    data = data.replace(b'2.0.0',b'2.1.2')
+                    data = data.replace(b'2.0.0',b'2.1.3')
                 out.writestr(OUTPUT+'/'+name, data)
             for name in SKY:
                 out.writestr(OUTPUT+'/resources/sky/'+name, (ROOT/'sky'/name).read_bytes())
